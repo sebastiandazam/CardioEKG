@@ -278,6 +278,8 @@ def measure_traces(traces, rhythm_trace=None, rhythm_lead=None, measurement_wind
                     p_biphasic = bool(len(neg_idx) >= 20)
                 else:
                     p_term_mv, p_term_ms, p_biphasic = 0.0, 0.0, False
+        u_mm = res.get('onda_U_mm', {}).get(lead)
+        u_mv = float(u_mm) / 10.0 if (u_mm is not None and np.isfinite(u_mm)) else None
         detail = dict(beatRMv=[b['R_mm']/10 for b in res['por_latido_detalle']],
             peaksSeconds=[float(r)/1000 for r in aux['R']], qrsMs=iv['QRS'],
             pOnsetOffsetMs=cx.ms(p[0]) if p_reliable else None,
@@ -290,7 +292,7 @@ def measure_traces(traces, rhythm_trace=None, rhythm_lead=None, measurement_wind
             morphology=dict(stSlope=st_slope, prSegMv=pr_seg_mv, tQrsRatio=tq_ratio, deltaSlurMs=None,
                 qMv=q_mv_val, qMs=q_ms_val, qsComplex=d.get('morfologia') == 'QS',
                 rPeakMs=r_peak_ms, rPrime=None, notched=None, pMs=iv['P_dur'] if p_reliable else None, pTerminalMv=p_term_mv,
-                pTerminalMs=p_term_ms, pBiphasic=p_biphasic))
+                pTerminalMs=p_term_ms, pBiphasic=p_biphasic, uMv=u_mv))
         complexes = []
         fs = len(trace['mv']) / seconds
         raw = np.asarray(trace['mv'], float)
@@ -474,9 +476,15 @@ def measure_traces(traces, rhythm_trace=None, rhythm_lead=None, measurement_wind
         warn.append('QRS local discordante sin otra derivación cercana (20 ms): ' + ', '.join(excluded_qrs) + '; revisar sus límites.')
     if len(supported) >= 2 and not qrs_consensus:
         warn.append('No hay acuerdo entre duraciones locales de QRS; medida global no evaluable.')
+    qt_vals = [float(r['intervalos']['QT_tangente']) for r in results.values()
+               if r['intervalos'].get('QT_tangente') is not None and np.isfinite(r['intervalos']['QT_tangente'])]
+    qt_med = float(np.median(qt_vals)) if qt_vals else None
+    qt_clean = [q for q in qt_vals if qt_med is None or q <= qt_med + 55.0]
+    qt_ms = (float(np.percentile(qt_clean, 75)) if len(qt_clean) >= 4
+             else float(np.median(qt_clean)) if qt_clean else qt_med)
     measurements = dict(rateBpm=short_ref['ritmo']['FC_media'], prMs=pr,
         qrsMs=max((details[k]['qrsMs'] for k in qrs_selected), default=None),
-        qtMs=median([r['intervalos']['QT_tangente'] for r in results.values()]), axisDeg=axis)
+        qtMs=qt_ms, axisDeg=axis)
     if aligned:
         measurements['qrsMs'] = aligned['qrsMs']
     reference = 'II' if 'II' in results else next(iter(results), rhythm_lead)
@@ -568,9 +576,11 @@ def measure_traces(traces, rhythm_trace=None, rhythm_lead=None, measurement_wind
         if rhythm_pr is None:
             rhythm_markers = [m for m in rhythm_markers if m['phase'] != 'p']
         qrs_supported = rhythm_detail['completeBeatCount'] >= 1 and np.isfinite(rhythm_detail['noiseMv']) and rhythm_detail['noiseMv'] < .03 and np.isfinite(rhythm_detail['qrsMs'])
+        rhythm_qt_raw = rhythm_result['intervalos'].get('QT_tangente')
+        rhythm_qt = float(rhythm_qt_raw) if (rhythm_qt_raw is not None and np.isfinite(rhythm_qt_raw)) else None
         rm = dict(rateBpm=rhythm_result['ritmo']['FC_media'], prMs=rhythm_pr,
                   qrsMs=rhythm_detail['qrsMs'] if qrs_supported else None,
-                  qtMs=rhythm_result['intervalos']['QT_tangente'], axisDeg=None)
+                  qtMs=rhythm_qt, axisDeg=None)
         rhythm_estimate = dict(measurements=rm, markersByLead={rhythm_lead: rhythm_markers}, leadDetails={rhythm_lead: rhythm_detail},
             measurementLeads={k: [rhythm_lead] for k,v in rm.items() if v is not None and np.isfinite(v)},
             reasons={k: ('pUnavailable' if k == 'prMs' else 'axisUnavailable' if k == 'axisDeg' else 'detectionUncertain') for k,v in rm.items() if v is None or not np.isfinite(v)},
@@ -622,7 +632,7 @@ def measure_traces(traces, rhythm_trace=None, rhythm_lead=None, measurement_wind
         if 0 < final_qrs < 120:
             derived = dict(qtcFridericiaMs=final_qt / rr_seconds**(1/3), qtcBazettMs=final_qt / np.sqrt(rr_seconds), qtcBogossianMs=None)
         elif final_qrs >= 120:
-            qt_bogossian = max(120.0, final_qt - 0.485 * (final_qrs - 100.0))
+            qt_bogossian = max(120.0, final_qt - 0.485 * final_qrs)
             derived = dict(qtcFridericiaMs=None, qtcBazettMs=None, qtcBogossianMs=qt_bogossian / rr_seconds**(1/3))
     return limpio(dict(schemaVersion=1, ok=True, engine='ecg_analisis-signals-v3.2', estimate=estimate, manualMeasurements=manual, derived=derived,
         rhythmEstimate=rhythm_estimate,

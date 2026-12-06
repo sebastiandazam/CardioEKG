@@ -1,6 +1,6 @@
 """Optional, stateless transport for the same CardioEKG analysis used in the browser.
 
-No image uploads, clinical-record storage, request body logging, or third-party APIs.
+/api/measure accepts ephemeral single-request ECG image uploads processed strictly in memory without disk storage, clinical-record persistence, request body logging, or third-party APIs.
 """
 from __future__ import annotations
 
@@ -143,12 +143,21 @@ class ClinicalContext(TransportModel):
     sexAtBirth: Literal['female', 'male', 'other', 'unspecified'] | None = None
     symptoms: Annotated[list[Literal['chest-pain', 'dyspnea', 'syncope', 'palpitations', 'none']] | None, Field(max_length=5)] = None
     onset: Literal['now', 'hours', 'days', 'unknown'] | None = None
-    history: Annotated[list[Literal['cardiac', 'hypertension', 'diabetes', 'family-sudden-death', 'none']] | None, Field(max_length=5)] = None
-    medications: Annotated[list[Literal['qt-prolonging', 'av-nodal', 'digoxin', 'other', 'none']] | None, Field(max_length=5)] = None
+    history: Annotated[list[Literal[
+        'cardiac', 'hypertension', 'diabetes', 'family-sudden-death',
+        'heart-failure', 'stroke-tia', 'vascular', 'copd', 'pulmonary-hypertension', 'renal-failure', 'none',
+    ]] | None, Field(max_length=12)] = None
+    medications: Annotated[list[Literal[
+        'qt-prolonging', 'qt-prolonging-multi', 'loop-diuretic', 'av-nodal', 'digoxin', 'sodium-channel-blocker', 'other', 'none',
+    ]] | None, Field(max_length=10)] = None
     electrolytes: Literal['known-abnormal', 'normal', 'unknown'] | None = None
+    potassium: Literal['high', 'low', 'normal'] | None = None
+    calcium: Literal['high', 'low', 'normal'] | None = None
+    temperature: Literal['low', 'fever', 'normal'] | None = None
+    acuteCondition: Annotated[list[Literal['ami', 'sepsis', 'none']] | None, Field(max_length=3)] = None
     paced: Literal['yes', 'no', 'unknown'] | None = None
 
-    @field_validator('symptoms', 'history', 'medications')
+    @field_validator('symptoms', 'history', 'medications', 'acuteCondition')
     @classmethod
     def consistent_choices(cls, values):
         if values is None:

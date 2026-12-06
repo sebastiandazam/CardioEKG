@@ -185,3 +185,48 @@ test('Wide-complex tachycardia, Wenckebach, and freeText isolation invariant in 
   const av = a.screening.scales.find(s => s.id === 'av-conduction-syncope');
   assert.equal(av.riskLevel, 'high');
 });
+
+test('Unified Smith-Sgarbossa triggers when |S| < 0.3 mV (S=-0.20, J=+0.10 => ratio -0.50) and extended CHA2DS2-VA / Tisdale context weights apply', () => {
+  const details = {
+    I: makeLeadDetail({ qrsMs: 144, rMv: 0.7, sMv: -0.05, jMv: 0.0, stMv: 0.0 }),
+    V2: makeLeadDetail({ qrsMs: 144, rMv: 0.05, sMv: -0.20, jMv: 0.10, stMv: 0.04 }),
+    V6: makeLeadDetail({ qrsMs: 144, rMv: 0.85, sMv: -0.05, jMv: 0.0, stMv: 0.0 }),
+  };
+  const sgReport = evaluateClinicalScreening({
+    values: { rateBpm: 80, prMs: 160, qrsMs: 144, qtMs: 430, axisDeg: -5 },
+    details,
+    global: { pAxisDeg: 50, tAxisDeg: 20, prVariable: false, pConductedFraction: 1, qrsAlternans: false, pPresent: true },
+    rhythm: { rrCv: 0.03, beatCount: 8 },
+    qtcMs: null,
+    qtcBogossianMs: 425,
+    findings: [{ id: 'lbbb-morphology', label: { es: 'BRI', en: 'LBBB' }, evidence: [], limitations: [], confidence: { level: 'low', calibrated: false, explanation: { es: '', en: '' } }, sourceLeads: ['V2', 'V6'], referenceIds: ['aha-conduction'], category: 'conduction', urgent: false }],
+    context: { ageYears: 62, symptoms: ['chest-pain'] },
+    evaluatedLeads: ['I', 'V2', 'V6'],
+  });
+  const sgarbossa = sgReport.scales.find(s => s.id === 'smith-sgarbossa');
+  assert.equal(sgarbossa.riskLevel, 'positive');
+
+  const extReport = evaluateClinicalScreening({
+    values: { rateBpm: 110, prMs: null, qrsMs: 92, qtMs: 440, axisDeg: 40 },
+    details: { II: makeLeadDetail({ pMv: null }), V1: makeLeadDetail({ pMv: null }) },
+    global: { pAxisDeg: null, tAxisDeg: 40, prVariable: null, pConductedFraction: null, qrsAlternans: false, pPresent: false },
+    rhythm: { rrCv: 0.21, beatCount: 10 },
+    qtcMs: 508,
+    findings: [{ id: 'af-consider', label: { es: 'FA', en: 'AF' }, evidence: [], limitations: [], confidence: { level: 'low', calibrated: false, explanation: { es: '', en: '' } }, sourceLeads: ['II'], referenceIds: ['acc-af'], category: 'rhythm', urgent: false }],
+    context: {
+      ageYears: 68,
+      sexAtBirth: 'female',
+      history: ['heart-failure', 'stroke-tia', 'vascular'],
+      medications: ['qt-prolonging-multi', 'loop-diuretic'],
+      acuteCondition: ['sepsis'],
+    },
+    evaluatedLeads: ['II', 'V1'],
+  });
+  const cha = extReport.scales.find(s => s.id === 'cha2ds2-va');
+  // Age 65-74 (+1) + HF (+1) + stroke-tia (+2) + vascular (+1) = 5
+  assert.equal(cha.score, 5);
+  const tisdale = extReport.scales.find(s => s.id === 'tisdale-qtc');
+  // Age>=68(+1) + female(+1) + loop(+1) + HF(+3) + >=2 QT drugs(+6) + sepsis(+3) = 15 (check >= 11 high risk)
+  assert.equal(tisdale.riskLevel, 'high');
+  assert.ok(tisdale.score >= 11);
+});

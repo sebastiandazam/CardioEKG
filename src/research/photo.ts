@@ -10,6 +10,8 @@ export interface AcceptedPhoto {
   calibrationKey?:string;
 }
 
+export const ACCEPTED_WORKER_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+
 export async function validatePhoto(file: File) {
   if (file.size > 20 * 1024 * 1024 || file.size < 12) {
     throw new ResearchError('invalidSize');
@@ -31,7 +33,7 @@ export async function fingerprintPhoto(file: Blob) {
 export function runWorker(task: WorkerTask, signal: AbortSignal): Promise<WorkerResponse> {
   if (signal.aborted) return Promise.reject(new DOMException(researchMessage('canceled'), 'AbortError'));
   return new Promise((resolve, reject) => {
-    const script = import.meta.env.VITE_EMBEDDED_PHOTO_WORKER;
+    const script = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env.VITE_EMBEDDED_PHOTO_WORKER : undefined;
     const embeddedUrl = script ? URL.createObjectURL(new Blob([script], { type: 'text/javascript' })) : null;
     let worker: Worker;
     try {

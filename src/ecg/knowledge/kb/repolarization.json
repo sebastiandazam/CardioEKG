@@ -1364,14 +1364,42 @@
           "predicate": {
             "any": [
               {
-                "expr": "lead.V2.uMv-lead.V2.tMv",
-                "op": ">=",
-                "value": 0
+                "all": [
+                  {
+                    "feature": "lead.V2.uMv",
+                    "op": ">=",
+                    "value": 0.05
+                  },
+                  {
+                    "feature": "lead.V2.tMv",
+                    "op": ">=",
+                    "value": 0
+                  },
+                  {
+                    "expr": "lead.V2.uMv-lead.V2.tMv",
+                    "op": ">=",
+                    "value": 0
+                  }
+                ]
               },
               {
-                "expr": "lead.V3.uMv-lead.V3.tMv",
-                "op": ">=",
-                "value": 0
+                "all": [
+                  {
+                    "feature": "lead.V3.uMv",
+                    "op": ">=",
+                    "value": 0.05
+                  },
+                  {
+                    "feature": "lead.V3.tMv",
+                    "op": ">=",
+                    "value": 0
+                  },
+                  {
+                    "expr": "lead.V3.uMv-lead.V3.tMv",
+                    "op": ">=",
+                    "value": 0
+                  }
+                ]
               }
             ]
           },
@@ -1572,7 +1600,7 @@
         },
         {
           "id": "ca-high-ecg",
-          "role": "required",
+          "role": "supporting",
           "text": {
             "es": "QTc muy corto (≤ 355 ms) con QT absoluto corto (≤ 310 ms) y elevación precordial del punto J sin descenso recíproco inferior",
             "en": "Very short QTc (≤ 355 ms) with short absolute QT (≤ 310 ms) and precordial J-point takeoff without reciprocal inferior ST depression"
@@ -1657,7 +1685,7 @@
           }
         }
       ],
-      "requiredLogic": "any",
+      "requiredLogic": "all",
       "contextModifiers": [
         {
           "when": {
@@ -1725,20 +1753,17 @@
         },
         {
           "id": "ca-low-ecg",
-          "role": "required",
+          "role": "supporting",
           "text": {
-            "es": "QTc discretamente prolongado con QRS estrecho, T positivas y sin descenso del ST (patrón compatible con segmento ST alargado de hipocalcemia)",
-            "en": "Mild QTc prolongation with narrow QRS, upright T waves and without ST depression (pattern compatible with hypocalcemic ST prolongation)"
+            "es": "QTc prolongado (≥ 460 ms) con QRS estrecho, T positivas y sin descenso del ST (patrón compatible con segmento ST alargado de hipocalcemia)",
+            "en": "Prolonged QTc (≥ 460 ms) with narrow QRS, upright T waves and without ST depression (pattern compatible with hypocalcemic ST prolongation)"
           },
           "predicate": {
             "all": [
               {
                 "feature": "qtcMs",
-                "op": "between",
-                "value": [
-                  415,
-                  470
-                ]
+                "op": ">=",
+                "value": 460
               },
               {
                 "feature": "qrsMs",
@@ -1835,7 +1860,7 @@
           }
         }
       ],
-      "requiredLogic": "any",
+      "requiredLogic": "all",
       "contextModifiers": [
         {
           "when": {

@@ -1338,9 +1338,13 @@
             "es": "Latido prematuro con onda P de morfología/eje distinto del sinusal, con QRS habitualmente estrecho; puede conducirse con aberrancia o bloquearse",
             "en": "Premature beat with a P wave of different morphology/axis from the sinus P, usually narrow QRS; may be aberrantly conducted or blocked"
           },
-          "predicate": null,
+          "predicate": {
+            "feature": "pacCount",
+            "op": ">=",
+            "value": 1
+          },
           "ref": "statpearls-pac",
-          "note": "No evaluable: requiere análisis latido a latido (el rasgo del motor es el latido mediano). Fuente secundaria. El léxico AHA recoge «atrial premature complex(es)» y «nonconducted» (códigos 30–31)."
+          "note": "Evaluado mediante detección latido a latido (pacCount ≥ 1) cuando está disponible en el analizador de señal; requiere confirmación visual de morfología P y pausa en tira larga."
         },
         {
           "id": "pac-irregular",
@@ -1451,9 +1455,13 @@
             "es": "Latido prematuro con QRS anormal (duración típicamente ≥ 120 ms), onda T amplia y de dirección opuesta, sin onda P previa",
             "en": "Premature beat with abnormal QRS (duration typically ≥ 120 ms), broad T wave opposite to the major QRS deflection, no preceding P wave"
           },
-          "predicate": null,
+          "predicate": {
+            "feature": "pvcCount",
+            "op": ">=",
+            "value": 1
+          },
           "ref": "zeppenfeld-esc-2022-va",
-          "note": "ESC 2022, sec. 3.1 (definición de PVC). No evaluable: se necesita el análisis latido a latido; el latido mediano refleja el ritmo de base."
+          "note": "ESC 2022, sec. 3.1 (definición de PVC). Evaluado mediante detección latido a latido (pvcCount ≥ 1) cuando está disponible en el analizador de señal; requiere confirmación visual de morfología y carga en tira/Holter."
         },
         {
           "id": "pvc-bigeminy",

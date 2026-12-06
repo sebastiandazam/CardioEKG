@@ -690,30 +690,36 @@ def fin_T(x, level, J, cx, rrm_ms=None):
     d = np.gradient(xs)
     d2 = np.gradient(d)
 
+    # Curvatura geométrica en proporción papel ECG (25 mm/s, 10 mm/mV => 1 mV = 400 ms equivalentes).
+    alpha = 400.0
+    da = alpha * d
+    d2a = alpha * d2
+
     # T_onset: máximo de curvatura positiva (despegue desde el segmento ST hacia el pico T)
     on_lo, on_hi = max(J + 20, ip - 140), max(J + 30, ip - 12)
     t_onset = float("nan")
     if on_hi > on_lo + 4:
-        kappa_on = d2[on_lo:on_hi] / np.power(1.0 + d[on_lo:on_hi] ** 2, 1.5)
+        kappa_on = d2a[on_lo:on_hi] / np.power(1.0 + da[on_lo:on_hi] ** 2, 1.5)
         t_onset = float(on_lo + int(np.argmax(kappa_on)))
 
     # T_end por tangente de máxima pendiente descendente
     end_cap = len(xs) - 1 if hi_cap == len(x) - 55 else min(len(xs) - 1, hi_cap + 25)
     jj = ip + int(np.argmin(d[ip:max(ip + 2, min(ip + 135, end_cap - 10))]))
-    bl_lo, bl_hi = min(jj + 50, max(jj + 5, end_cap - 15)), min(jj + 110, end_cap)
-    bl = float(np.median(xs[bl_lo:bl_hi])) if bl_hi > bl_lo else 0.0
+    bl_lo = min(max(jj + 85, ip + 135), max(jj + 10, end_cap - 35))
+    bl_hi = min(bl_lo + 65, end_cap)
+    bl = float(np.clip(np.median(xs[bl_lo:bl_hi]), -0.05, 0.15 * abs(amp))) if bl_hi > bl_lo else 0.0
     t_tan = jj + (bl - xs[jj]) / d[jj] if d[jj] < -1e-4 else float("nan")
 
     # T_end por radio mínimo de curvatura (máxima curvatura convexa tras el punto de inflexión)
-    curv_lo, curv_hi = jj, min(ip + 190, end_cap)
+    curv_lo, curv_hi = jj, min(ip + 210, end_cap)
     t_curv = float("nan")
     if curv_hi > curv_lo + 5:
-        kappa_end = d2[curv_lo:curv_hi] / np.power(1.0 + d[curv_lo:curv_hi] ** 2, 1.5)
+        kappa_end = d2a[curv_lo:curv_hi] / np.power(1.0 + da[curv_lo:curv_hi] ** 2, 1.5)
         t_curv = float(curv_lo + int(np.argmax(kappa_end)))
 
     # Fusión tangente + curvatura para reducir el sesgo de cola asintótica
-    if np.isfinite(t_tan) and np.isfinite(t_curv) and 0 <= t_curv - t_tan <= 45:
-        te = 0.55 * t_tan + 0.45 * t_curv
+    if np.isfinite(t_tan) and np.isfinite(t_curv) and -10 <= t_curv - t_tan <= 55:
+        te = 0.5 * t_tan + 0.5 * max(t_tan, t_curv)
     elif np.isfinite(t_tan):
         te = t_tan
     else:
@@ -808,7 +814,7 @@ def detectar_actividad_auricular_diastolica(sig_1khz, r_peaks, qrs_on_ms, t_end_
 
 
 def detectar_ondas_p_diastolicas(sig_1khz, r_peaks):
-    """Cuenta ondas P (incluidas P bloqueadas) tras sustraer QRST en ritmos con RR suficiente."""
+    """Cuenta ondas P (incluidas P bloqueadas y negativas) tras sustraer QRST en ritmos con RR suficiente."""
     if len(r_peaks) < 3 or len(sig_1khz) < 2000:
         return dict(p_count=0, r_count=int(len(r_peaks)), p_qrs_ratio=None, p_rate_bpm=None, av_pr_variable=None)
     rr = np.diff(r_peaks)
@@ -820,7 +826,7 @@ def detectar_ondas_p_diastolicas(sig_1khz, r_peaks):
     s = sg(resid, 25)
     noise = float(np.std(resid - sg(resid, 21)))
     thr = max(0.035, 3.0 * noise)
-    pks, _ = find_peaks(s, distance=380, height=thr, prominence=max(0.03, 2.5 * noise))
+    pks, _ = find_peaks(np.abs(s), distance=380, height=thr, prominence=max(0.03, 2.5 * noise))
     if len(pks) < 3:
         return dict(p_count=int(len(pks)), r_count=int(len(r_peaks)), p_qrs_ratio=None, p_rate_bpm=None, av_pr_variable=None)
     pp = np.diff(pks).astype(float)
@@ -1130,12 +1136,18 @@ def analizar(ext, sexo=None):
         Tv = {k: v for k, v in T.items() if abs(v["amp"]) >= amp_min and np.isfinite(v["tangente"])}
         avisos.append(f"T de baja amplitud: se bajó el umbral de medición a {amp_min * 10:.1f} mm.")
     if not Tv:
-        raise ValueError("No se pudo medir la onda T en ninguna derivación")
-    tend_tan = float(np.median([cx.ms(v["tangente"]) for v in Tv.values()]))
-    tend_umb = float(np.median([cx.ms(v["umbral"]) for k, v in T.items() if abs(v["amp"]) >= amp_min]))
-    tend_rango = (float(min(cx.ms(v["tangente"]) for v in Tv.values())), float(max(cx.ms(v["tangente"]) for v in Tv.values())))
-    tpico = {k: cx.ms(v["pico"]) for k, v in Tv.items()}
-    tpe = {k: cx.ms(Tv[k]["tangente"]) - tpico[k] for k in Tv}
+        avisos.append("Onda T plana o de muy baja amplitud: intervalo QT no medible.")
+        tend_tan = float("nan")
+        tend_umb = float("nan")
+        tend_rango = (float("nan"), float("nan"))
+        tpico = {}
+        tpe = {}
+    else:
+        tend_tan = float(np.median([cx.ms(v["tangente"]) for v in Tv.values()]))
+        tend_umb = float(np.median([cx.ms(v["umbral"]) for k, v in T.items() if abs(v["amp"]) >= amp_min]))
+        tend_rango = (float(min(cx.ms(v["tangente"]) for v in Tv.values())), float(max(cx.ms(v["tangente"]) for v in Tv.values())))
+        tpico = {k: cx.ms(v["pico"]) for k, v in Tv.items()}
+        tpe = {k: cx.ms(Tv[k]["tangente"]) - tpico[k] for k in Tv}
 
     # ---- intervalos -----------------------------------------------------------------------
     pr = qrs_on_ms - p_on
@@ -1147,7 +1159,7 @@ def analizar(ext, sexo=None):
     def qtc(qt):
         return dict(Bazett=qt / np.sqrt(rr_s), Fridericia=qt / rr_s ** (1 / 3),
                     Framingham=qt + 154 * (1 - rr_s), Hodges=qt + 1.75 * (fc - 60),
-                    Bogossian_QT_menos_mitad_QRS=qt - 0.5 * qrs_dur)
+                    Bogossian_QT_menos_mitad_QRS=qt - 0.485 * qrs_dur)
 
     qt_lead = {}
     for k in Tv:
@@ -1161,7 +1173,7 @@ def analizar(ext, sexo=None):
         T_fin_rango_derivaciones=list(tend_rango),
         QTc_tangente=qtc(QT_t), QTc_umbral=qtc(QT_u),
         JT=tend_tan - J_ms, JTc_Bazett=(tend_tan - J_ms) / np.sqrt(rr_s),
-        Tpico_Tfin_mediana=float(np.median(list(tpe.values()))),
+        Tpico_Tfin_mediana=float(np.median(list(tpe.values()))) if tpe else None,
         QT_dispersion_ms=float(max(qt_lead.values()) - min(qt_lead.values())) if len(qt_lead) > 2 else None,
         QT_por_derivacion=qt_lead, QRS_on_por_derivacion={k: cx.ms(v) for k, v in on_k.items()})
 
@@ -1181,7 +1193,7 @@ def analizar(ext, sexo=None):
                  amp_pico_a_pico_mm=(Rm - Sm) * 10, area_QRS=float(np.trapezoid(q)),
                  area_delta=float(np.trapezoid(x[qrs_on:ix(qrs_on_ms + 40)] - lv)),
                  area_terminal=float(np.trapezoid(x[J - 40:J] - lv)),
-                 area_T=float(np.trapezoid(x[J:ix(tend_tan)] - lv)),
+                 area_T=float(np.trapezoid(x[J:ix(tend_tan)] - lv)) if (np.isfinite(tend_tan) and ix(tend_tan) > J) else None,
                  area_P=float(np.trapezoid(B15[k][ix(p_on):ix(p_off)])) if not np.isnan(p_on) else None,
                  nivel_PR_mm=lv * 10, n_latidos=int(N.get(k, 0)),
                  ST_J_mm=float(x[J] - lv) * 10, ST_J60_mm=float(x[J + 60] - lv) * 10, ST_J80_mm=float(x[J + 80] - lv) * 10,
@@ -1190,8 +1202,11 @@ def analizar(ext, sexo=None):
             d["P_amp_mm"] = P[k][3] * 10
         if k in T:
             t = T[k]
-            ts = B15[k][J + 40:ix(tend_tan)] - lv
-            bif = bool((ts.max() > 0.05) and (ts.min() < -0.05))
+            if np.isfinite(tend_tan) and ix(tend_tan) > J + 40:
+                ts = B15[k][J + 40:ix(tend_tan)] - lv
+                bif = bool(len(ts) and (ts.max() > 0.05) and (ts.min() < -0.05))
+            else:
+                bif = False
             d.update(T_amp_mm=t["amp"] * 10, T_bifasica=bif, T_pico_ms=cx.ms(t["pico"]))
         # Q patológica (excluye III, aVR, V1)
         q_dur = None
@@ -1206,13 +1221,15 @@ def analizar(ext, sexo=None):
 
     # ---- onda U (V2-V4) ---------------------------------------------------------------------
     U = {}
-    for k in ("V2", "V3", "V4"):
-        if k in B15:
-            a = ix(tend_tan + 30)
-            b = ix(min(tend_tan + 200, 0.62 * RRm))
-            seg = B15[k][a:b] - np.median(B15[k][a - 20:a])
-            pp, pr_ = find_peaks(seg, prominence=0.05)
-            U[k] = float(seg[pp].max() * 10) if len(pp) else 0.0
+    if np.isfinite(tend_tan):
+        for k in ("V2", "V3", "V4"):
+            if k in B15:
+                a = ix(tend_tan + 30)
+                b = ix(min(tend_tan + 200, 0.62 * RRm))
+                if b > a + 5 and a >= 20:
+                    seg = B15[k][a:b] - np.median(B15[k][a - 20:a])
+                    pp, pr_ = find_peaks(seg, prominence=0.05)
+                    U[k] = float(seg[pp].max() * 10) if len(pp) else 0.0
 
     # ---- ejes -------------------------------------------------------------------------------
     def eje(campo):

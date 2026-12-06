@@ -259,3 +259,94 @@
 .ecg-reference-loupe-view.at-left {left:12px}
 .ecg-reference-loupe-view.at-right {right:12px}
 .ecg-r-measures dd small {display:block;font-size:.75rem;font-weight:400;line-height:1.5;margin-top:6px}
+
+/* ===== Phase 2 Touch-Friendly Styling & Review Polish (research.css) ===== */
+.ecg-box-handle {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  touch-action: none;
+  z-index: 4;
+}
+.ecg-box-handle::after {
+  content: '';
+  position: absolute;
+  inset: 9px;
+  background: var(--lead-color, #ae3329);
+  border: 2px solid white;
+  border-radius: 2px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+}
+.ecg-box-handle.is-nw { top: -14px; left: -14px; cursor: nwse-resize; }
+.ecg-box-handle.is-ne { top: -14px; right: -14px; cursor: nesw-resize; }
+.ecg-box-handle.is-se { bottom: -14px; right: -14px; cursor: nwse-resize; }
+.ecg-box-handle.is-sw { bottom: -14px; left: -14px; cursor: nesw-resize; }
+
+.ecg-lead-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 4px;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x mandatory;
+}
+.ecg-lead-chips button {
+  flex-shrink: 0;
+  scroll-snap-align: start;
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid #d8bcb1;
+  border-radius: 999px;
+  background: #fff;
+  color: #542b23;
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.ecg-lead-chips button[aria-pressed="true"] {
+  background: var(--lead-color, #ae3329);
+  color: white;
+  border-color: var(--lead-color, #ae3329);
+}
+.ecg-lead-chips button.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ecg-dropzone {
+  border: 2px dashed #c87764;
+  border-radius: 16px;
+  padding: 24px;
+  background: linear-gradient(135deg, #fffaf6, #fcece2);
+  text-align: center;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+  cursor: pointer;
+}
+.ecg-dropzone:hover, .ecg-dropzone.is-drag-active {
+  border-color: #ae3329;
+  background: linear-gradient(135deg, #fff4ec, #fbdcd0);
+}
+
+@media (max-width: 850px) {
+  .ecg-sheet-review {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .ecg-sheet-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ecg-sheet-sidebar {
+    position: static;
+  }
+  .ecg-lead-chips {
+    margin: 8px 0;
+  }
+}
+

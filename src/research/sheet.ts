@@ -1,9 +1,9 @@
 import {normalizePaper} from './illumination.ts';
 import {findPaperRegion,mapPaperCrop} from './paper.ts';
-import type { CaptureLead, Crop } from './digitize';
+import type { CaptureLead, Crop, Lead } from './digitize';
 import {analyzeStructure,cropsFromStructure,locateGridSquare,isGridColour} from './layoutDetect.ts';
 import {estimateSkew} from './deskew.ts';
-import type {LayoutChoice,LeadSource,SheetLayout,SheetStructure,LearnedPlacement} from './layoutDetect';
+import type {LabelPolarity,LayoutChoice,LeadSource,SheetLayout,SheetStructure,LearnedPlacement} from './layoutDetect';
 
 export type {SheetLayout,LayoutChoice} from './layoutDetect';
 export type SheetCrops = Record<CaptureLead, Crop>;
@@ -18,7 +18,9 @@ export interface SheetDetection { crops:SheetCrops;rhythmDetected:boolean;paper:
   /** True when the sheet could be 4x3 or 2x6 and 4x3 was assumed. */
   layoutAmbiguous?:boolean;
   /** A large 5 × 5 mm grid square found on the paper (image percent), only as the starting position of the manual 5 mm box. It is coarse (preview pixels) and never used as a scale by itself. */
-  gridHint?:Crop }
+  gridHint?:Crop;
+  rhythmCandidates?:Partial<Record<Lead,Crop>>;
+  labelPolarity?:LabelPolarity }
 const rows = {
   '4x3': [['I', 'aVR', 'V1', 'V4'], ['II', 'aVL', 'V2', 'V5'], ['III', 'aVF', 'V3', 'V6']],
   '2x6': [['I', 'V1'], ['II', 'V2'], ['III', 'V3'], ['aVR', 'V4'], ['aVL', 'V5'], ['aVF', 'V6']],
@@ -124,7 +126,10 @@ export function analyzeSheet(rgba:Uint8ClampedArray,width:number,height:number,c
   const read=cropsFromStructure(structure,choice,[],prior);
   if(read) {
     const crops=Object.fromEntries(Object.entries(read.crops).map(([lead,crop])=>[lead,mapPaperCrop(crop,paper)])) as SheetCrops;
-    return {crops,paper,rhythmDetected:read.rhythmDetected,rowsDetected:true,layout:read.layout,structure,sources:read.sources,layoutInferred:choice==='auto'&&!read.layoutAmbiguous,layoutAmbiguous:read.layoutAmbiguous,gridHint};
+    const rhythmCandidates=read.rhythmCandidates
+      ? Object.fromEntries(Object.entries(read.rhythmCandidates).map(([lead,crop])=>[lead,mapPaperCrop(crop as Crop,paper)])) as Partial<Record<Lead,Crop>>
+      : undefined;
+    return {crops,paper,rhythmDetected:read.rhythmDetected,rowsDetected:true,layout:read.layout,structure,sources:read.sources,layoutInferred:choice==='auto'&&!read.layoutAmbiguous,layoutAmbiguous:read.layoutAmbiguous,gridHint,labelPolarity:read.labelPolarity,...(rhythmCandidates?{rhythmCandidates}:{})};
   }
   // Too few bands found: keep the earlier projection proposal, explicitly marked as template.
   const local=analyzePaperPixels(normalized,w,h,fallbackLayout);

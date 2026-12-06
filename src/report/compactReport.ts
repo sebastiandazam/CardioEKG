@@ -41,7 +41,26 @@ export function buildCompactReport(item:ViewerCase,a:CaseAnalysis,language:Langu
  paragraph(conclusion,10.5,true);
  const p=a.presumptive?.primary;
  const alreadyNamed=p&&(conclusion.toLowerCase().includes(p.name[language].toLowerCase())||a.systematic?.diagnoses.some(d=>p.name[language].toLowerCase().includes(d[language].toLowerCase()))||p.id==='wpw-pattern'&&/WPW/.test(conclusion));
- if(p&&!alreadyNamed)paragraph(`${es?'Hipótesis del algoritmo':'Algorithm hypothesis'}: ${p.name[language]} (${p.status==='met'?(es?'criterios cumplidos':'criteria met'):(es?'requiere confirmación':'needs confirmation')}).`,9);
+ if(p&&!alreadyNamed)paragraph(`${es?'Hipótesis del algoritmo':'Algorithm hypothesis'}: ${p.name[language]} (${p.supportLabel?.[language]??(p.status==='met'?(es?'patrón respaldado por criterios':'criteria-supported pattern'):(es?'requiere confirmación':'needs confirmation'))}).`,9);
+ if(a.presumptive?.resolution==='insufficient-to-differentiate'&&a.presumptive.competing.length){
+  paragraph(`${es?'En competencia (información insuficiente para priorizar una sola)':'Competing (insufficient data to prioritize one)'}: ${a.presumptive.competing.slice(0,2).map(c=>c.name[language]).join(' / ')}.`,8.5,true,[146,64,14]);
+ }else if(a.presumptive?.competing.length){
+  paragraph(`${es?'Alternativas que compiten por el mismo hallazgo':'Hypotheses competing for the same finding'}: ${a.presumptive.competing.slice(0,2).map(c=>c.name[language]).join('; ')}.`,8.5);
+ }
+ if(a.presumptive?.concurrent.length){
+  paragraph(`${es?'Hallazgos coexistentes compatibles':'Compatible coexisting findings'}: ${a.presumptive.concurrent.slice(0,3).map(c=>c.name[language]).join('; ')}.`,8.5);
+ }
+ if(a.presumptive?.discriminatingMissingInputs?.length){
+  label(`${es?'Dato más útil para diferenciar':'Most useful missing datum'}: ${a.presumptive.discriminatingMissingInputs[0].label[language]}`);
+ }
+ if(a.screening){
+  const activeScales=a.screening.scales.filter(s=>s.applicability==='indicated').slice(0,2).map(s=>{
+   const lbl=s.riskLabel[language];
+   const tag=s.score!==null&&s.maxScore!==null&&!lbl.includes(`${s.score}/${s.maxScore}`)?` (${s.score}/${s.maxScore})`:'';
+   return `${s.name[language]}${tag}: ${lbl}`;
+  }).join(' · ');
+  label(`${es?'Cribado clínico':'Clinical screening'}: ${a.screening.triage.label[language]}${activeScales?' · '+activeScales:''}`);
+ }
  const confidence={low:es?'baja':'low',moderate:es?'moderada':'moderate',high:es?'alta':'high','not-evaluable':es?'no evaluable':'not evaluable'}[a.confidence.level];
  label(`${es?'Confianza':'Confidence'}: ${confidence} · ${a.confidence.calibrated&&a.confidence.probability!=null&&Number.isFinite(a.confidence.probability)&&a.confidence.probability>=0&&a.confidence.probability<=1?`${n(a.confidence.probability*100)}%`:(es?'no calibrada':'uncalibrated')}`);
  const limited=a.leads.filter(d=>d.status!=='evaluated').map(d=>d.lead);

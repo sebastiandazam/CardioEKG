@@ -31,9 +31,20 @@ export function AnalysisPanel({analysis,language,compact=false,showConclusion=tr
  {!showConclusion?null:analysis.systematic&&analysis.systematic.level!=='insufficient'
   ? <div className={`analysis-conclusion is-${analysis.systematic.level}`}><h3>{es?'Conclusión':'Conclusion'}</h3><p><strong><Terms>{analysis.systematic.conclusion[language]}</Terms></strong></p></div>
   : <p><Terms>{analysis.impression[language]}</Terms></p>}
+ {analysis.clinicalReasoning&&<section className="clinical-reasoning-card" aria-label={es?'Razonamiento clínico-ECG integrado':'Integrated clinical-ECG reasoning'}>
+  <header className="clinical-reasoning-head">
+   <h3>{es?'Razonamiento clínico-ECG integrado':'Integrated Clinical-ECG Reasoning'}</h3>
+   <span className={`concordance-pill ${({concordant:'is-concordant','discordant-warning':'is-warning','secondary-or-drug':'is-secondary','ecg-only':'is-ecg-only'} as const)[analysis.clinicalReasoning.concordanceStatus]}`}>{analysis.clinicalReasoning.concordanceLabel[language]}</span>
+  </header>
+  <p className="clinical-reasoning-objective"><strong>{es?'Resumen eléctrico objetivo: ':'Objective ECG summary: '}</strong><Terms>{analysis.clinicalReasoning.objectiveEcgSummary[language]}</Terms></p>
+  {analysis.clinicalReasoning.integratedSynthesis.length>0&&<ul className="clinical-reasoning-synthesis">{analysis.clinicalReasoning.integratedSynthesis.map((item,i)=><li key={i}><Terms>{item[language]}</Terms></li>)}</ul>}
+  {analysis.clinicalReasoning.contextImpactNote&&<p className="clinical-reasoning-impact" role="note"><Terms>{analysis.clinicalReasoning.contextImpactNote[language]}</Terms></p>}
+  {analysis.clinicalReasoning.actionableQuestions.length>0&&<div className="clinical-reasoning-questions"><strong>{es?'Preguntas clínicas en cama:':'Bedside clinical questions:'}</strong><ul>{analysis.clinicalReasoning.actionableQuestions.map((q,i)=><li key={i}><Terms>{q[language]}</Terms></li>)}</ul></div>}
+  {analysis.clinicalReasoning.references.length>0&&<small className="clinical-reasoning-refs">{analysis.clinicalReasoning.references.join(' · ')}</small>}
+ </section>}
  {analysis.systematic&&<details className="analysis-systematic"><summary>{es?'Ver lectura por apartados':'View section-by-section reading'}</summary>
   <dl>{analysis.systematic.sections.map(section=><div key={section.id}><dt>{section.title[language]}</dt>{section.statements.map((statement,i)=><dd key={i} className={`reading-${statement.status}${statement.urgent?' is-urgent':''}`}>
-   <span className="reading-status">{({meets:es?'Cumple criterios':'Meets criteria',suggests:es?'Sugiere':'Suggests',normal:'Normal','not-evaluable':es?'No evaluable':'Not evaluable',context:es?'Contexto':'Context'} as const)[statement.status]}</span> <Terms>{statement.text[language]}</Terms>
+   <span className="reading-status">{({meets:es?'Patrón observado':'Observed pattern',suggests:es?'Orientativo':'Suggestive',normal:'Normal','not-evaluable':es?'No evaluable':'Not evaluable',context:es?'Contexto':'Context'} as const)[statement.status]}</span> <Terms>{statement.text[language]}</Terms>
    {statement.criterion&&<small> {es?'Criterio: ':'Criterion: '}{statement.criterion[language]}</small>}</dd>)}</div>)}</dl></details>}
  {!screening&&analysis.findings.some(f=>f.urgent)&&<div className="analysis-alert" role="note"><strong>{es?'Prioridad de revisión clínica':'Clinical review priority'}</strong><ul>{analysis.warnings.map((w,i)=><li key={i}>{w[language]}</li>)}</ul></div>}
  {screening&&<details className="analysis-screening" open={triageOpen}>

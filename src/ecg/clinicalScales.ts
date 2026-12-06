@@ -607,6 +607,7 @@ export function evaluateClinicalScreening(input: ClinicalScalesInput): ClinicalS
     const isIndicated =
       (effectiveQtc !== null && effectiveQtc >= 450) ||
       hasMed('qt-prolonging') ||
+      hasMed('qt-prolonging-multi') ||
       context.potassium === 'low' ||
       hasSym('syncope');
     const agePt = context.ageYears === undefined ? null : context.ageYears >= 68 ? 1 : 0;
@@ -622,19 +623,23 @@ export function evaluateClinicalScreening(input: ClinicalScalesInput): ClinicalS
     const miFlag =
       findings.some(f => f.id.startsWith('st-elevation')) ||
       presPrimaryId?.includes('stemi') ||
-      presPrimaryId === 'de-winter-pattern';
-    const miPt = miFlag ? 2 : hasSym('chest-pain') ? null : 0;
-    const drugPt = hasMed('qt-prolonging') ? 3 : context.medications ? 0 : null;
+      presPrimaryId === 'de-winter-pattern' ||
+      (context.acuteCondition?.includes('ami') ?? false);
+    const miPt = miFlag ? 2 : context.acuteCondition?.includes('none') ? 0 : hasSym('chest-pain') ? null : 0;
+    const anyQtDrug = hasMed('qt-prolonging') || hasMed('qt-prolonging-multi');
+    const drugPt = hasMed('qt-prolonging-multi') ? 6 : hasMed('qt-prolonging') ? 3 : context.medications ? 0 : null;
+    const loopPt = hasMed('loop-diuretic') ? 1 : context.medications ? 0 : null;
+    const hfPt = hasHist('heart-failure') ? 3 : context.history ? 0 : null;
+    const sepsisPt = context.acuteCondition?.includes('sepsis') ? 3 : context.acuteCondition ? 0 : null;
 
     const score =
-      (agePt ?? 0) + (sexPt ?? 0) + (kPt ?? 0) + (qtcPt ?? 0) + (miPt ?? 0) + (drugPt ?? 0);
-    const missingInputs: Localized[] = [
-      L('Uso de diurético de asa (+1 pt)', 'Loop diuretic use (+1 pt)'),
-      L('Insuficiencia cardíaca o sepsis activa (+3 pts)', 'Heart failure or sepsis (+3 pts)'),
-      L('Número exacto de fármacos QTc (≥ 2 fármacos = +3 adicionales)', 'Exact count of QTc drugs (≥ 2 drugs = +3 extra)'),
-    ];
-    if (agePt === null) missingInputs.unshift(L('Edad del paciente', 'Patient age'));
-    if (kPt === null) missingInputs.unshift(L('Potasio sérico exacto (K⁺ ≤ 3,5 mEq/L)', 'Serum potassium (K⁺ ≤ 3.5 mEq/L)'));
+      (agePt ?? 0) + (sexPt ?? 0) + (kPt ?? 0) + (qtcPt ?? 0) + (miPt ?? 0) + (drugPt ?? 0) + (loopPt ?? 0) + (hfPt ?? 0) + (sepsisPt ?? 0);
+    const missingInputs: Localized[] = [];
+    if (agePt === null) missingInputs.push(L('Edad del paciente', 'Patient age'));
+    if (kPt === null) missingInputs.push(L('Potasio sérico exacto (K⁺ ≤ 3,5 mEq/L)', 'Serum potassium (K⁺ ≤ 3.5 mEq/L)'));
+    if (loopPt === null) missingInputs.push(L('Uso de diurético de asa (+1 pt)', 'Loop diuretic use (+1 pt)'));
+    if (hfPt === null || sepsisPt === null) missingInputs.push(L('Insuficiencia cardíaca o sepsis activa (+3 pts)', 'Heart failure or active sepsis (+3 pts)'));
+    if (!hasMed('qt-prolonging-multi') && anyQtDrug) missingInputs.push(L('Confirmar si recibe ≥ 2 fármacos QTc (+3 adicionales)', 'Confirm whether ≥ 2 QTc drugs are given (+3 extra)'));
 
     const highTdP = effectiveQtc !== null && effectiveQtc >= 500;
     const riskLevel: ClinicalScaleResult['riskLevel'] = highTdP || score >= 11 ? 'high' : score >= 7 ? 'moderate' : 'low';
@@ -660,7 +665,10 @@ export function evaluateClinicalScreening(input: ClinicalScalesInput): ClinicalS
         { label: L('Potasio sérico ≤ 3,5 mEq/L (+2)', 'Serum K⁺ ≤ 3.5 mEq/L (+2)'), points: 2, status: kPt === null ? 'unknown' : kPt > 0 ? 'met' : 'not-met' },
         { label: L('QTc inicial ≥ 450 ms (+2)', 'Baseline QTc ≥ 450 ms (+2)'), points: 2, status: qtcPt === null ? 'unknown' : qtcPt > 0 ? 'met' : 'not-met', detail: effectiveQtc !== null ? L(`${effectiveQtc} ms`, `${effectiveQtc} ms`) : undefined },
         { label: L('Infarto agudo / elevación ST (+2)', 'Acute MI / ST elevation (+2)'), points: 2, status: miPt === null ? 'unknown' : miPt > 0 ? 'met' : 'not-met' },
-        { label: L('≥ 1 fármaco prolongador del QTc (+3)', '≥ 1 QTc-prolonging drug (+3)'), points: 3, status: drugPt === null ? 'unknown' : drugPt > 0 ? 'met' : 'not-met' },
+        { label: L('≥ 1 fármaco prolongador del QTc (+3 / +6 si ≥ 2)', '≥ 1 QTc-prolonging drug (+3 / +6 if ≥ 2)'), points: hasMed('qt-prolonging-multi') ? 6 : 3, status: drugPt === null ? 'unknown' : drugPt > 0 ? 'met' : 'not-met' },
+        { label: L('Diurético de asa (+1)', 'Loop diuretic (+1)'), points: 1, status: loopPt === null ? 'unknown' : loopPt > 0 ? 'met' : 'not-met' },
+        { label: L('Insuficiencia cardíaca (+3)', 'Heart failure (+3)'), points: 3, status: hfPt === null ? 'unknown' : hfPt > 0 ? 'met' : 'not-met' },
+        { label: L('Sepsis (+3)', 'Sepsis (+3)'), points: 3, status: sepsisPt === null ? 'unknown' : sepsisPt > 0 ? 'met' : 'not-met' },
       ],
       missingInputs,
       recommendation: L(
@@ -685,15 +693,19 @@ export function evaluateClinicalScreening(input: ClinicalScalesInput): ClinicalS
     const age = context.ageYears;
     const age2 = age !== undefined && age >= 75;
     const age1 = age !== undefined && age >= 65 && age < 75;
+    const chf = hasHist('heart-failure');
     const htn = hasHist('hypertension');
     const dm = hasHist('diabetes');
-    const score = (age2 ? 2 : age1 ? 1 : 0) + (htn ? 1 : 0) + (dm ? 1 : 0);
-    const missingInputs: Localized[] = [
-      L('C: Insuficiencia cardíaca / FEVI reducida (+1)', 'C: Heart failure / reduced LVEF (+1)'),
-      L('S₂: Antecedente de ACV, AIT o embolia sistémica (+2)', 'S₂: Prior stroke, TIA, or thromboembolism (+2)'),
-      L('V: Enfermedad vascular arterial / IAM previo / placa aórtica (+1)', 'V: Vascular disease / prior MI / aortic plaque (+1)'),
-    ];
-    if (age === undefined) missingInputs.unshift(L('Edad exacta (65–74 = +1; ≥ 75 = +2)', 'Exact age (65–74 = +1; ≥ 75 = +2)'));
+    const stroke = hasHist('stroke-tia');
+    const vasc = hasHist('vascular');
+    const score = (age2 ? 2 : age1 ? 1 : 0) + (chf ? 1 : 0) + (htn ? 1 : 0) + (dm ? 1 : 0) + (stroke ? 2 : 0) + (vasc ? 1 : 0);
+    const missingInputs: Localized[] = [];
+    if (age === undefined) missingInputs.push(L('Edad exacta (65–74 = +1; ≥ 75 = +2)', 'Exact age (65–74 = +1; ≥ 75 = +2)'));
+    if (!context.history) {
+      missingInputs.push(L('C: Insuficiencia cardíaca / FEVI reducida (+1)', 'C: Heart failure / reduced LVEF (+1)'));
+      missingInputs.push(L('S₂: Antecedente de ACV, AIT o embolia sistémica (+2)', 'S₂: Prior stroke, TIA, or thromboembolism (+2)'));
+      missingInputs.push(L('V: Enfermedad vascular arterial / IAM previo / placa aórtica (+1)', 'V: Vascular disease / prior MI / aortic plaque (+1)'));
+    }
     const riskLevel: ClinicalScaleResult['riskLevel'] = !afOrFlutter && score === 0 ? 'low' : score >= 2 ? 'high' : score === 1 ? 'moderate' : 'low';
     scales.push({
       id: 'cha2ds2-va',
@@ -713,9 +725,9 @@ export function evaluateClinicalScreening(input: ClinicalScalesInput): ClinicalS
         { label: L('Edad ≥ 75 años (+2) o 65–74 (+1)', 'Age ≥ 75y (+2) or 65–74y (+1)'), points: age2 ? 2 : 1, status: age === undefined ? 'unknown' : age >= 65 ? 'met' : 'not-met' },
         { label: L('Hipertensión arterial (+1)', 'Hypertension (+1)'), points: 1, status: context.history ? (htn ? 'met' : 'not-met') : 'unknown' },
         { label: L('Diabetes mellitus (+1)', 'Diabetes mellitus (+1)'), points: 1, status: context.history ? (dm ? 'met' : 'not-met') : 'unknown' },
-        { label: L('Insuficiencia cardíaca (C, +1)', 'Congestive heart failure (C, +1)'), points: 1, status: 'unknown' },
-        { label: L('ACV / AIT / embolia previa (S₂, +2)', 'Prior Stroke/TIA/TE (S₂, +2)'), points: 2, status: 'unknown' },
-        { label: L('Enfermedad vascular (V, +1)', 'Vascular disease (V, +1)'), points: 1, status: 'unknown' },
+        { label: L('Insuficiencia cardíaca (C, +1)', 'Congestive heart failure (C, +1)'), points: 1, status: context.history ? (chf ? 'met' : 'not-met') : 'unknown' },
+        { label: L('ACV / AIT / embolia previa (S₂, +2)', 'Prior Stroke/TIA/TE (S₂, +2)'), points: 2, status: context.history ? (stroke ? 'met' : 'not-met') : 'unknown' },
+        { label: L('Enfermedad vascular (V, +1)', 'Vascular disease (V, +1)'), points: 1, status: context.history ? (vasc ? 'met' : 'not-met') : 'unknown' },
       ],
       missingInputs,
       recommendation: L(
@@ -735,28 +747,33 @@ export function evaluateClinicalScreening(input: ClinicalScalesInput): ClinicalS
     });
   }
 
-  // Scale C: Modified Smith-Sgarbossa Criteria
+  // Scale C: Modified Smith-Sgarbossa Criteria (unified on J point with comprehensive.ts)
   {
     const applicable = lbbbPresent || paced;
     const concordantSte = allEval.filter(
-      ({ d }) =>
-        d.jMv !== null &&
-        d.jMv >= 0.1 &&
-        (d.rMv ?? 0) > Math.abs(d.sMv ?? 0),
+      ({ d }) => {
+        const jVal = d.jMv ?? d.stMv;
+        return jVal !== null && jVal >= 0.1 && (d.rMv ?? 0) > Math.abs(d.sMv ?? 0);
+      },
     );
     const concordantStdV1V3 = allEval.filter(
-      ({ lead, d }) =>
-        (lead === 'V1' || lead === 'V2' || lead === 'V3') &&
-        d.stMv !== null &&
-        d.stMv <= -0.1 &&
-        Math.abs(d.sMv ?? 0) >= (d.rMv ?? 0),
+      ({ lead, d }) => {
+        const jVal = d.jMv ?? d.stMv;
+        return (
+          (lead === 'V1' || lead === 'V2' || lead === 'V3') &&
+          jVal !== null &&
+          jVal <= -0.1 &&
+          Math.abs(d.sMv ?? 0) >= (d.rMv ?? 0)
+        );
+      },
     );
     let worstRatioLead: Lead | null = null;
     let worstRatio = 0;
     for (const { lead, d } of allEval) {
       const sAbs = Math.abs(d.sMv ?? 0);
-      if (d.jMv !== null && d.jMv >= 0.1 && sAbs >= 0.3 && sAbs > (d.rMv ?? 0)) {
-        const ratio = d.jMv / sAbs;
+      const jVal = d.jMv ?? d.stMv;
+      if (jVal !== null && jVal >= 0.1 && sAbs >= 0.1 && sAbs > (d.rMv ?? 0)) {
+        const ratio = jVal / sAbs;
         if (ratio > worstRatio) {
           worstRatio = ratio;
           worstRatioLead = lead;
@@ -785,12 +802,12 @@ export function evaluateClinicalScreening(input: ClinicalScalesInput): ClinicalS
         {
           label: L('Elevación ST concordante ≥ 1 mm (0,1 mV) en derivación con QRS positivo', 'Concordant ST elevation ≥ 1 mm (0.1 mV) with positive QRS'),
           status: !allEval.length ? 'unknown' : concordantSte.length > 0 ? 'met' : 'not-met',
-          detail: concordantSte.length ? L(concordantSte.map(x => `${x.lead}: +${x.d.jMv?.toFixed(2)} mV`).join(', '), concordantSte.map(x => `${x.lead}: +${x.d.jMv?.toFixed(2)} mV`).join(', ')) : undefined,
+          detail: concordantSte.length ? L(concordantSte.map(x => `${x.lead}: +${(x.d.jMv ?? x.d.stMv)?.toFixed(2)} mV`).join(', '), concordantSte.map(x => `${x.lead}: +${(x.d.jMv ?? x.d.stMv)?.toFixed(2)} mV`).join(', ')) : undefined,
         },
         {
           label: L('Descenso ST concordante ≥ 1 mm en V1, V2 o V3', 'Concordant ST depression ≥ 1 mm in V1, V2, or V3'),
           status: !allEval.length ? 'unknown' : concordantStdV1V3.length > 0 ? 'met' : 'not-met',
-          detail: concordantStdV1V3.length ? L(concordantStdV1V3.map(x => `${x.lead}: ${x.d.stMv?.toFixed(2)} mV`).join(', '), concordantStdV1V3.map(x => `${x.lead}: ${x.d.stMv?.toFixed(2)} mV`).join(', ')) : undefined,
+          detail: concordantStdV1V3.length ? L(concordantStdV1V3.map(x => `${x.lead}: ${(x.d.jMv ?? x.d.stMv)?.toFixed(2)} mV`).join(', '), concordantStdV1V3.map(x => `${x.lead}: ${(x.d.jMv ?? x.d.stMv)?.toFixed(2)} mV`).join(', ')) : undefined,
         },
         {
           label: L('Discordancia excesiva ST_J / |S| ≥ 0,25 (equivalente ST/S ≤ −0,25)', 'Excessive discordance ST_J / |S| ≥ 0.25 (ST/S ≤ −0.25)'),
