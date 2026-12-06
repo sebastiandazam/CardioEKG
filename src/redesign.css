@@ -154,3 +154,31 @@
   .definition-toggle svg { display: block; }
   .landing-content h1 { font-size: clamp(50px,15vw,57px); }
 }
+
+/* ---- v23.4 clinician-first result screen ---- */
+.page-heading--compact{margin-bottom:.5rem}
+.page-heading--compact h1{font-size:clamp(1.3rem,3vw,1.8rem);line-height:1.2}
+.result-card{border:2px solid var(--line,#cbd5e1);border-left-width:10px;border-radius:14px;padding:1rem 1.25rem;margin:1rem 0;background:#fff;color:#0f172a}
+.result-card.is-emergent{border-color:#b91c1c;background:#fef2f2}
+.result-card.is-urgent{border-color:#c2410c;background:#fff7ed}
+.result-card.is-routine{border-color:#15803d;background:#f0fdf4}
+.result-head{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}
+.result-level{font-weight:800;letter-spacing:.06em;font-size:.85rem;padding:.25rem .7rem;border-radius:999px;color:#fff;background:#15803d}
+.result-level.is-urgent{background:#c2410c}.result-level.is-emergent{background:#b91c1c}
+.result-kicker{font-size:.85rem;color:#475569}
+.result-title{font-size:clamp(1.5rem,4vw,2.1rem);line-height:1.2;margin:.4rem 0 .6rem}
+.result-block h3{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:#475569;margin:.6rem 0 .2rem}
+.result-block ul{margin:0;padding-left:1.2rem;font-size:1.05rem;line-height:1.45}
+.result-block.is-check h3{color:#9a3412}
+.result-others{margin:.8rem 0 0;font-size:1rem;color:#334155}
+.review-more{margin:1.25rem 0}
+.review-more>summary,.review-tools>summary{cursor:pointer;font-weight:700;padding:.8rem 1rem;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;color:#0f172a}
+.review-more[open]>summary{margin-bottom:1rem}
+.review-tools{margin-top:.75rem}
+.review-tools>*:not(summary){margin-top:.6rem}
+.oe-embed .oe-actions{display:flex;gap:.6rem;flex-wrap:wrap;margin:.5rem 0}
+.oe-embed .oe-help{margin:.25rem 0;font-size:.95rem}
+.oe-frame iframe{width:100%;height:min(75vh,640px);border:1px solid #cbd5e1;border-radius:10px;background:#fff}
+.management .management-top p.management-scope:last-child{display:none}
+
+.experimental-release span{font-size:.8rem}
