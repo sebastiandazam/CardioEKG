@@ -6,7 +6,7 @@
   --research-glass: rgb(255 255 255 / 86%);
   box-sizing: border-box;
   color: var(--research-ink);
-  max-width: 900px;
+  max-width: min(1360px, 100%);
   margin: 0 auto;
   padding: clamp(18px, 4vw, 42px) 18px 56px;
 }
@@ -164,19 +164,22 @@
 .ecg-r-crop-scroll { overflow: auto; max-height: 70vh; border: 1px solid #ddd; border-radius: 10px; }
 .ecg-r-crop-scroll .ecg-r-crop-image { border-radius: 0; }
 
-.ecg-sheet-review { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 1.2rem; align-items: start; margin: 1.2rem 0; }
+.ecg-sheet-review { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 1.2rem; align-items: start; margin: 1.2rem 0; }
+.ecg-sheet-review.is-wide { grid-template-columns: 1fr; }
+.ecg-sheet-review.is-wide .ecg-sheet-sidebar { position: static; }
 .ecg-sheet-main { min-width: 0; }
-.ecg-sheet-toolbar { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; }
+.ecg-sheet-toolbar { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; margin-bottom: .75rem; }
 .ecg-sheet-toolbar h2 { margin: 0; }
 .ecg-sheet-toolbar p { max-width: 65ch; }
-.ecg-sheet-scroll { overflow: auto; max-height: 78vh; border: 1px solid #d8d0c7; border-radius: 12px; background: #f4eee6; }
+.ecg-sheet-scroll { overflow: auto; max-height: 82vh; border: 1px solid #d8d0c7; border-radius: 12px; background: #f4eee6; }
 .ecg-sheet-image { position: relative; touch-action: none; user-select: none; min-height: 100px; }
 .ecg-sheet-image > img { display: block; width: 100%; pointer-events: none; }
 .ecg-r-shell .ecg-sheet-box { position: absolute; border: 2px solid var(--lead-color); background: color-mix(in srgb, var(--lead-color) 8%, transparent); border-radius: 4px; padding: 0; min-height: 0; cursor: pointer; touch-action: none; }
 .ecg-r-shell .ecg-sheet-box:hover { background: color-mix(in srgb, var(--lead-color) 15%, transparent); }
+.ecg-sheet-image.is-focus-active .ecg-sheet-box:not(.is-active) { opacity: .16; border-width: 1px; border-style: dashed; pointer-events: none; }
 .ecg-r-shell .ecg-sheet-box.is-active { z-index: 3; border-width: 3px; box-shadow: 0 0 0 2px white; cursor: grab; }
 .ecg-r-shell .ecg-sheet-box:focus-visible { outline: 3px solid #111; outline-offset: 3px; }
-.ecg-r-shell .ecg-sheet-box > span { position: absolute; left: -2px; top: -1.5rem; padding: .1rem .4rem; font-size: .8rem; line-height: 1.2rem; background: var(--lead-color); color: white; border-radius: 3px; white-space: nowrap; pointer-events: none; }
+.ecg-r-shell .ecg-sheet-box > span { position: absolute; left: 2px; top: 2px; padding: 1px 5px; font-size: .72rem; line-height: 1.1; background: var(--lead-color); color: white; border-radius: 3px; white-space: nowrap; pointer-events: none; }
 .ecg-sheet-image.is-draw { cursor: crosshair; }
 .ecg-sheet-image.is-draw .ecg-sheet-box { pointer-events: none; }
 .ecg-sheet-sidebar { position: sticky; top: 1rem; padding: 1rem; background: #fffaf4; border: 1px solid #dfd3c7; border-radius: 14px; display: grid; gap: .75rem; }
@@ -261,31 +264,37 @@
 .ecg-r-measures dd small {display:block;font-size:.75rem;font-weight:400;line-height:1.5;margin-top:6px}
 
 /* ===== Phase 2 Touch-Friendly Styling & Review Polish (research.css) ===== */
-.ecg-box-handle {
+.ecg-r-shell .ecg-box-handle {
   position: absolute;
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
-  min-height: 28px;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
   padding: 0;
+  margin: 0;
   border: 0;
+  border-radius: 0;
   background: transparent;
+  box-shadow: none;
   touch-action: none;
   z-index: 4;
 }
-.ecg-box-handle::after {
+.ecg-r-shell .ecg-box-handle::after {
   content: '';
   position: absolute;
-  inset: 9px;
+  inset: 7px;
   background: var(--lead-color, #ae3329);
-  border: 2px solid white;
-  border-radius: 2px;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.35);
 }
-.ecg-box-handle.is-nw { top: -14px; left: -14px; cursor: nwse-resize; }
-.ecg-box-handle.is-ne { top: -14px; right: -14px; cursor: nesw-resize; }
-.ecg-box-handle.is-se { bottom: -14px; right: -14px; cursor: nwse-resize; }
-.ecg-box-handle.is-sw { bottom: -14px; left: -14px; cursor: nesw-resize; }
+.ecg-r-shell .ecg-box-handle.is-nw { cursor: nwse-resize; }
+.ecg-r-shell .ecg-box-handle.is-ne { cursor: nesw-resize; }
+.ecg-r-shell .ecg-box-handle.is-se { cursor: nwse-resize; }
+.ecg-r-shell .ecg-box-handle.is-sw { cursor: nesw-resize; }
+
+.ecg-mobile-adjust { margin-top: .55rem; }
+.ecg-mobile-adjust > summary { cursor: pointer; font-size: .85rem; font-weight: 600; color: #5b5249; padding: .35rem .5rem; }
 
 .ecg-lead-chips {
   display: flex;
@@ -333,10 +342,13 @@
   background: linear-gradient(135deg, #fff4ec, #fbdcd0);
 }
 
-@media (max-width: 850px) {
+@media (max-width: 1120px) {
   .ecg-sheet-review {
     grid-template-columns: 1fr;
     gap: 12px;
+  }
+  .ecg-sheet-scroll {
+    max-height: 68vh;
   }
   .ecg-sheet-toolbar {
     flex-direction: column;

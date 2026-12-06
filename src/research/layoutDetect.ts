@@ -58,8 +58,12 @@ export const layoutRows: Record<SheetLayout, Lead[][]> = {
   '2x6': [['I', 'V1'], ['II', 'V2'], ['III', 'V3'], ['aVR', 'V4'], ['aVL', 'V5'], ['aVF', 'V6']],
 };
 
-/** True for grid-coloured pixels: red, pink or orange paper rules. */
-export const isGridColour = (r: number, g: number, b: number) => r > 110 && r - g > 45 && r - b > 35;
+/** True for grid-coloured pixels: red, pink, magenta-pink or orange paper rules. */
+export const isGridColour = (r: number, g: number, b: number) =>
+  r > 110 && (
+    (r - g > 45 && r - b > 35)
+    || (r > 165 && r - g > 20 && r >= b - 4 && b >= g)
+  );
 
 /**
  * Dark pixels that are not grid-coloured: printed trace and text in black, navy, blue or
@@ -77,13 +81,26 @@ export function traceMask(rgba: Uint8ClampedArray, width: number, height: number
     }
     const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
     const lum = .299 * r + .587 * g + .114 * b;
+    const minC = Math.min(r, g, b);
+    const maxC = Math.max(r, g, b);
     const redExcess = r - .5 * (g + b);
-    // Adaptive chromatic grid suppression: pink/red/orange rules lose G/B while R remains elevated.
-    // Require b <= g + 12 so dark navy/brown traces crossing a pink grid line stay intact.
+    const isBlueOverlay = b - r > 55 && r < 110;
+    // Adaptive chromatic grid suppression: catches light pink tint (r > g, b >= g, high lum), saturated
+    // red/orange/magenta-pink rules (r > g + 24), and light cool cyan/green rules while preserving faint grey/brown traces.
+    const isLightMagentaPink = r > g + 8 && b >= g && lum > 175 && maxC > 190;
+    const isSaturatedPinkOrRed = r > g + 24 && r >= b - 4 && r > 140 && lum > 110;
+    const isCoolGrid = Math.max(g, b) - r > 14 && Math.max(g, b) > 155 && lum > 135 && minC > 100;
     const isChromaticGrid = isGridColour(r, g, b)
-      || (redExcess > 28 && r > 125 && r - g > 24 && r - b > 20 && b <= g + 12 && (lum > 105 || redExcess > 55));
+      || (!isBlueOverlay && (
+        isLightMagentaPink
+        || isSaturatedPinkOrRed
+        || (redExcess > 24 && r > 135 && r - g > 20 && lum > 110)
+        || isCoolGrid
+      ));
     if (isChromaticGrid) gridMask[p] = 1;
-    effLum[p] = redExcess > 0 ? Math.min(255, lum + redExcess * .72) : lum;
+    effLum[p] = isChromaticGrid
+      ? maxC
+      : (redExcess > 0 ? Math.min(255, lum + redExcess * .72) : lum);
   }
 
   // Local percentile darkness thresholding across tiles (bilinearly interpolated to avoid tile seams).
@@ -133,7 +150,7 @@ export function traceMask(rgba: Uint8ClampedArray, width: number, height: number
       const target = Math.floor(count * .98);
       let acc = 0, p98 = 0;
       for (let k = 0; k < 256; k++) { acc += hist[k]; if (acc >= target) { p98 = k; break; } }
-      tileThresh[ty * nx + tx] = Math.max(30, Math.min(68, p98 * .4));
+      tileThresh[ty * nx + tx] = Math.max(38, Math.min(82, p98 * .45));
     }
   }
 
@@ -160,6 +177,37 @@ export function traceMask(rgba: Uint8ClampedArray, width: number, height: number
     return best;
   };
   for (let y = 0; y < height; y++) if (longestRun(width, x => mask[y * width + x]) > width * .85) mask.fill(0, y * width, (y + 1) * width);
+  // Also strip isolated thin horizontal broken grid lines (faint compared to nearby ink, spanning >= 16/20 horizontal buckets).
+  const rowCounts = new Int32Array(height);
+  for (let y = 0; y < height; y++) {
+    let c = 0;
+    const row = y * width;
+    for (let x = 0; x < width; x++) c += mask[row + x];
+    rowCounts[y] = c;
+  }
+  for (let y = 3; y < height - 3; y++) {
+    const c = rowCounts[y];
+    if (c <= width * .45) continue;
+    const flank = Math.max(1, Math.min(rowCounts[y - 3], rowCounts[y + 3]));
+    if (c <= 3.2 * flank) continue;
+    const row = y * width;
+    let buckets = 0;
+    for (let bIdx = 0; bIdx < 20; bIdx++) {
+      const bx0 = Math.floor((bIdx * width) / 20);
+      const bx1 = Math.floor(((bIdx + 1) * width) / 20);
+      for (let x = bx0; x < bx1; x++) { if (mask[row + x]) { buckets++; break; } }
+    }
+    if (buckets < 16) continue;
+    // Check average pixel darkness vs nearby vertical excursions so true dark isoelectric baselines stay intact.
+    let darkSum = 0, isolatedCount = 0;
+    for (let x = 0; x < width; x++) {
+      if (!mask[row + x]) continue;
+      darkSum += Math.max(0, 255 - effLum[row + x]);
+      if (!mask[(y - 2) * width + x] && !mask[(y + 2) * width + x]) isolatedCount++;
+    }
+    const meanDark = darkSum / c;
+    if (isolatedCount / c > .85 && meanDark < 95) mask.fill(0, row, row + width);
+  }
   for (let x = 0; x < width; x++) if (longestRun(height, y => mask[y * width + x]) > height * .85) for (let y = 0; y < height; y++) mask[y * width + x] = 0;
   return mask;
 }
@@ -221,6 +269,26 @@ function findPulse(mask: Uint8Array, width: number, y0: number, y1: number, star
   return null;
 }
 
+/** Count populated 20-bucket horizontal segments across [first..last] for a band candidate. */
+function bandBucketCount(mask: Uint8Array, width: number, top: number, bottom: number, first: number, last: number): number {
+  const span = last - first + 1;
+  if (span <= 0) return 0;
+  let buckets = 0;
+  for (let bIdx = 0; bIdx < 20; bIdx++) {
+    const bx0 = first + Math.floor((bIdx * span) / 20);
+    const bx1 = first + Math.floor(((bIdx + 1) * span) / 20);
+    let hit = false;
+    for (let x = bx0; x <= Math.min(last, Math.max(bx0, bx1 - 1)); x++) {
+      for (let y = top; y <= bottom; y++) {
+        if (mask[y * width + x]) { hit = true; break; }
+      }
+      if (hit) break;
+    }
+    if (hit) buckets++;
+  }
+  return buckets;
+}
+
 /** Find every tracing band and its horizontal structure. Pure: works on any RGBA buffer. */
 export function analyzeStructure(rgba: Uint8ClampedArray, width: number, height: number): SheetStructure {
   const mask = traceMask(rgba, width, height);
@@ -229,33 +297,91 @@ export function analyzeStructure(rgba: Uint8ClampedArray, width: number, height:
     for (let x = 0; x < width; x++) count += mask[y * width + x];
     return count;
   });
-  const smoothed = smooth(profile, Math.max(1, Math.round(height * .004)));
-  const peak = Math.max(...smoothed, 0);
+  const fineSmooth = smooth(profile, Math.max(1, Math.round(height * .004)));
+  const envSmooth = smooth(profile, Math.max(3, Math.round(height * .018)));
+  const envPeak = Math.max(...envSmooth, 0);
+  const finePeak = Math.max(...fineSmooth, 0);
   const bands: TraceBand[] = [];
-  if (peak < width * .05) return { width, height, bands, inferredLayout: null };
-  // 1) Cores: rows dense with ink (the baselines of each tracing).
-  const coreLevel = Math.max(width * .05, peak * .18);
-  const cores: { from: number; to: number; at: number }[] = [];
+  if (finePeak < width * .05 && envPeak < width * .04) return { width, height, bands, inferredLayout: null };
+
+  // 1) Cores: broad-envelope ink density locates each tracing without shattering on tall rapid complexes.
+  const coreLevel = Math.max(width * .035, envPeak * .2);
+  const rawCores: { from: number; to: number; at: number }[] = [];
   for (let y = 0; y < height; y++) {
-    if (smoothed[y] < coreLevel) continue;
-    const last = cores[cores.length - 1];
-    if (last && y - last.to <= Math.max(2, height * .015)) { last.to = y; if (smoothed[y] > smoothed[last.at]) last.at = y; }
-    else cores.push({ from: y, to: y, at: y });
+    if (envSmooth[y] < coreLevel) continue;
+    const last = rawCores[rawCores.length - 1];
+    if (last && y - last.to <= Math.max(4, height * .03)) {
+      last.to = y;
+      if (fineSmooth[y] > fineSmooth[last.at]) last.at = y;
+    } else {
+      rawCores.push({ from: y, to: y, at: y });
+    }
   }
-  // 2) Expand each core while rows still carry waveform ink, never past the midpoint to a neighbour.
-  const floor = Math.max(1, width * .002);
-  const candidates = cores.map((core, index) => {
-    const upperLimit = index ? Math.round((cores[index - 1].at + core.at) / 2) : 0;
-    const lowerLimit = index < cores.length - 1 ? Math.round((core.at + cores[index + 1].at) / 2) : height - 1;
+
+  // Merge secondary excursion lobes (tall R-peaks / deep S-troughs) closer than 8.5% of image height.
+  const minPitch = Math.max(8, Math.round(height * .085));
+  const cores: { from: number; to: number; at: number }[] = [];
+  for (const core of rawCores) {
+    const prev = cores[cores.length - 1];
+    if (prev && core.at - prev.at < minPitch) {
+      const closeGap = core.from - prev.to <= Math.max(3, height * .035);
+      const bothBroad = closeGap || (
+        bandBucketCount(mask, width, prev.from, prev.to, 0, width - 1) >= 10
+        && bandBucketCount(mask, width, core.from, core.to, 0, width - 1) >= 10
+      );
+      if (bothBroad) {
+        prev.to = Math.max(prev.to, core.to);
+        if (fineSmooth[core.at] > fineSmooth[prev.at]) prev.at = core.at;
+        continue;
+      }
+    }
+    cores.push({ ...core });
+  }
+
+  // Drop thin isolated non-tracing strips near outer margins before computing inter-band expansion limits.
+  const validCores = cores.filter(core => {
+    const cov = columnCoverage(mask, width, core.from, core.to);
+    if (cov.longest < width * .24) return false;
+    return bandBucketCount(mask, width, core.from, core.to, cov.first, cov.last) >= 10;
+  });
+  const activeCores = validCores.length ? validCores : cores;
+
+  // 2) Expand each merged core to the minimum-density valley between adjacent cores.
+  const floor = Math.max(1, width * .0015);
+  const gapMargin = Math.max(2, Math.round(height * .012));
+  const findValley = (prevAt: number, nextAt: number) => {
+    const mid = Math.round((prevAt + nextAt) / 2);
+    const lo = Math.min(mid, prevAt + gapMargin);
+    const hi = Math.max(mid, nextAt - gapMargin);
+    let bestY = mid, bestVal = Infinity, bestDist = Infinity;
+    for (let y = lo; y <= hi; y++) {
+      const val = envSmooth[y];
+      const dist = Math.abs(y - mid);
+      if (val < bestVal - 1e-6 || (Math.abs(val - bestVal) <= 1e-6 && dist < bestDist)) {
+        bestVal = val;
+        bestY = y;
+        bestDist = dist;
+      }
+    }
+    return bestY;
+  };
+  const candidates = activeCores.map((core, index) => {
+    const upperLimit = index ? findValley(activeCores[index - 1].at, core.at) : 0;
+    const lowerLimit = index < activeCores.length - 1 ? findValley(core.at, activeCores[index + 1].at) : height - 1;
     let top = core.from, bottom = core.to;
-    while (top - 1 > upperLimit && profile[top - 1] >= floor) top--;
-    while (bottom + 1 < lowerLimit && profile[bottom + 1] >= floor) bottom++;
+    while (top - 1 > upperLimit && (profile[top - 1] >= floor || fineSmooth[top - 1] >= floor)) top--;
+    while (bottom + 1 < lowerLimit && (profile[bottom + 1] >= floor || fineSmooth[bottom + 1] >= floor)) bottom++;
     return { ...core, top, bottom };
   });
-  // 3) Keep tracings, reject text: a tracing is one long continuous line; text breaks at every word.
+
+  // 3) Keep tracings, reject sparse text/labels and outer border artifacts.
   for (const candidate of candidates) {
     const coverage = columnCoverage(mask, width, candidate.top, candidate.bottom);
     if (coverage.longest < width * .3) continue;
+    const buckets = bandBucketCount(mask, width, candidate.top, candidate.bottom, coverage.first, coverage.last);
+    if (buckets < 11) continue;
+    const bandHeight = candidate.bottom - candidate.top + 1;
+    if (bandHeight < height * .025 && (candidate.top < height * .05 || candidate.bottom > height * .95)) continue;
     const pulse = findPulse(mask, width, candidate.top, candidate.bottom, coverage.first, coverage.last);
     const dataLeft = pulse ? Math.min(coverage.last, pulse.right + Math.max(2, Math.round(width * .004))) : coverage.first;
     // Lead-change gaps: empty column runs inside the tracing, longer than a pen gap.
@@ -270,7 +396,6 @@ export function analyzeStructure(rgba: Uint8ClampedArray, width: number, height:
     }
     // Lead-change bars: straight vertical strokes spanning most of the band, often into the next band.
     const bars: number[] = [];
-    const bandHeight = candidate.bottom - candidate.top + 1;
     for (let x = Math.round(dataLeft + width * .02); x < coverage.last - width * .02; x++) {
       const run = verticalRun(mask, width, x, Math.max(0, candidate.top - Math.round(bandHeight * .3)), Math.min(height - 1, candidate.bottom + Math.round(bandHeight * .3)));
       if (run.length >= bandHeight * .9 && (!bars.length || x - bars[bars.length - 1] > width * .02)) bars.push(x);
@@ -310,26 +435,40 @@ export function inferLabelPolarity(bands: TraceBand[], hits: LabelHit[]): LabelP
   if (!bands.length || !hits.length) return 'above';
   let aboveScore = 0;
   let belowScore = 0;
+  const bandHeights = bands.map(b => Math.max(.5, b.bottom - b.top));
+  const medH = bandHeights.slice().sort((a, b) => a - b)[Math.floor(bandHeights.length / 2)] ?? 10;
+  const pitches = bands.slice(1).map((b, i) => b.core - bands[i].core).filter(p => p > medH * .4);
+  const medPitch = pitches.length ? pitches.slice().sort((a, b) => a - b)[Math.floor(pitches.length / 2)] : medH * 1.6;
 
-  // 1) Check candidate 4x3 label rows against their corresponding bands when present.
+  // 1) Check candidate 4x3 label rows against their corresponding bands across full inter-band gaps.
   for (let r = 0; r < Math.min(ROW_ANCHOR_GROUPS.length, bands.length); r++) {
     const band = bands[r];
+    const prevBand = r > 0 ? bands[r - 1] : null;
     const nextBand = bands[r + 1];
     const h = Math.max(.5, band.bottom - band.top);
     const group = ROW_ANCHOR_GROUPS[r];
+    const belowFloor = nextBand
+      ? Math.min(nextBand.core - .4, nextBand.top + Math.max(.5, (nextBand.bottom - nextBand.top) * .08))
+      : Math.min(99.5, band.bottom + Math.max(h * .95, medPitch * .95));
+    const aboveFloor = prevBand
+      ? Math.max(prevBand.bottom - .2, band.top - Math.max(h * .45, (band.top - prevBand.bottom) * .65))
+      : Math.max(0, band.top - Math.max(h * .65, 6));
     for (const lead of group) {
       const matching = hits.filter(hit => hit.lead === lead);
       if (!matching.length) continue;
-      // If a rhythm-strip lead (V1, II, V5) appears multiple times, pick the uppermost/band-closest instance.
+      // Pick the hit closest to this band's bottom/gap region (ignores duplicate rhythm strip labels below).
       const hit = matching.reduce((best, cur) => {
         const cy = (cur.top + cur.bottom) / 2;
         const by = (best.top + best.bottom) / 2;
         return Math.abs(cy - band.bottom) < Math.abs(by - band.bottom) ? cur : best;
       });
       const y = (hit.top + hit.bottom) / 2;
-      if (y > band.core + h * .1 && y <= band.bottom + h * .45 && (!nextBand || Math.abs(y - band.bottom) <= Math.abs(y - nextBand.core))) {
-        belowScore += 2;
-      } else if (y >= band.top - h * .35 && y <= band.core + h * .1) {
+      const inBelowGap = y > band.core + h * .08 && y <= belowFloor
+        && (!nextBand || r === bands.length - 1 || Math.abs(y - band.bottom) <= Math.abs(y - nextBand.top) + 2.5);
+      const inAboveZone = y >= aboveFloor && y <= band.core + h * .08;
+      if (inBelowGap && !inAboveZone) {
+        belowScore += r === bands.length - 1 ? 3 : 2;
+      } else if (inAboveZone && !inBelowGap) {
         aboveScore += 2;
       }
     }
@@ -338,14 +477,19 @@ export function inferLabelPolarity(bands: TraceBand[], hits: LabelHit[]): LabelP
   // 2) Check all hits across all bands so shifted bands (e.g. faint missing Row 1) still infer polarity cleanly.
   for (const hit of hits) {
     const y = (hit.top + hit.bottom) / 2;
-    const matchesAbove = bands.some(band => {
+    const matchesAbove = bands.some((band, idx) => {
       const h = Math.max(.5, band.bottom - band.top);
-      return y >= band.top - h * .35 && y <= band.core + h * .08;
+      const prev = idx > 0 ? bands[idx - 1] : null;
+      const floor = prev ? Math.max(prev.bottom, band.top - (band.top - prev.bottom) * .5) : Math.max(0, band.top - Math.max(h * .5, 4));
+      return y >= floor && y <= band.core + h * .08 && (!prev || Math.abs(y - band.top) <= Math.abs(y - prev.bottom));
     });
     const matchesBelow = bands.some((band, idx) => {
       const h = Math.max(.5, band.bottom - band.top);
       const next = bands[idx + 1];
-      return y > band.core + h * .12 && y <= band.bottom + h * .45 && (!next || Math.abs(y - band.bottom) <= Math.abs(y - next.core));
+      const ceil = next
+        ? Math.min(next.core - .4, (band.bottom + next.top) / 2 + Math.max(1.5, h * .25))
+        : Math.min(99.5, band.bottom + Math.max(h * .95, medPitch * .9));
+      return y > band.core + h * .1 && y <= ceil && (!next || Math.abs(y - band.bottom) <= Math.abs(y - next.top) + 1.8);
     });
     if (matchesBelow && !matchesAbove) belowScore += 1;
     else if (matchesAbove && !matchesBelow) aboveScore += 1;
@@ -381,18 +525,24 @@ export function bandIndexForLabel(bands: TraceBand[], hit: LabelHit, polarity: L
   let best = -1, distance = Infinity;
   bands.forEach((band, index) => {
     const h = Math.max(1e-3, band.bottom - band.top);
+    const next = bands[index + 1];
     if (polarity === 'above') {
       // Labels are printed above or at the level of their tracing's baseline, never below it:
       // a label just under one band's excursions belongs to the next band.
-      const inside = y >= band.top - h * .35 && y <= band.core + h * .1;
+      const prev = index > 0 ? bands[index - 1] : null;
+      const upper = prev ? Math.max(prev.bottom - .2, band.top - Math.max(h * .45, (band.top - prev.bottom) * .6)) : band.top - Math.max(h * .45, 4);
+      const inside = y >= upper && y <= band.core + h * .1;
       const d = Math.abs(y - band.core);
       if (inside && d < distance) { best = index; distance = d; }
     } else {
-      // GE MUSE / Wave-Maven format: labels sit below their band's baseline.
-      // Prefer the band above the label (y >= band.core) over a lower band whose top happens to be close.
-      const inside = y >= band.top + h * .15 && y <= band.bottom + h * .35;
+      // GE MUSE / Wave-Maven / LITFL format: labels sit below their band's baseline across the inter-band gap.
+      const nextH = next ? Math.max(1e-3, next.bottom - next.top) : h;
+      const lowerLimit = next
+        ? Math.min(next.core - .3, next.top + Math.max(.4, nextH * .12))
+        : Math.min(99.8, band.bottom + Math.max(h * .95, 16));
+      const inside = y >= band.top + h * .15 && y <= lowerLimit;
       if (!inside) return;
-      const target = (band.core + band.bottom) / 2;
+      const target = band.core * .3 + band.bottom * .7;
       const penalty = y < band.core ? h * .5 : 0;
       const d = Math.abs(y - target) + penalty;
       if (d < distance) { best = index; distance = d; }
@@ -418,6 +568,7 @@ export function reconcileStructureWithLabels(structure: SheetStructure, hits: La
   const grid = layoutRows[layout];
   const row1Leads = grid[0];
   const row2Leads = grid[1] ?? [];
+  const lastMainLeads = grid[grid.length - 1] ?? [];
 
   const heights = bands.map(b => Math.max(1, b.bottom - b.top));
   const medianHeight = medianOf(heights, 10);
@@ -457,9 +608,9 @@ export function reconcileStructureWithLabels(structure: SheetStructure, hits: La
         core = fromLabel;
       }
     }
-    const top = Math.max(0, Math.min(bands[0].top - medianHeight * .5, core - medianHeight * .5));
-    const bottom = Math.min(bands[0].top - .2, Math.max(top + Math.max(2, medianHeight * .6), core + medianHeight * .5));
-    if (bottom - top >= 1.5 && top < bands[0].top - .5) {
+    const bottom = Math.min(bands[0].top - .3, core + medianHeight * .5);
+    const top = Math.max(0, Math.min(bottom - Math.max(2, medianHeight * .6), core - medianHeight * .5));
+    if (bottom - top >= 1.5 && bottom <= bands[0].top - .3) {
       bands.unshift({
         top,
         bottom,
@@ -474,8 +625,12 @@ export function reconcileStructureWithLabels(structure: SheetStructure, hits: La
     }
   }
 
-  // 2) Recover a missing terminal rhythm strip (V1/II/V5) clearly anchored below the last band.
+  // 2) Recover a missing terminal rhythm strip (V1/II/V5) clearly anchored below both the last band and its own row labels.
   if (bands.length >= grid.length) {
+    const lastMainIdx = grid.length - 1;
+    const lastMainLabels = hits.filter(h => lastMainLeads.includes(h.lead) && bandIndexForLabel(bands, h, polarity) === lastMainIdx);
+    const lastMainLabelY = lastMainLabels.length ? medianOf(lastMainLabels.map(h => (h.top + h.bottom) / 2)) : null;
+
     const rhythmCandidates = hits
       .filter(h => (h.lead === 'V1' || h.lead === 'II' || h.lead === 'V5') && bandIndexForLabel(bands, h, polarity) < 0)
       .filter(h => h.left <= templateDataLeft + 15)
@@ -484,13 +639,15 @@ export function reconcileStructureWithLabels(structure: SheetStructure, hits: La
       const last = bands[bands.length - 1];
       const lastH = Math.max(1, last.bottom - last.top);
       const y = (hit.top + hit.bottom) / 2;
-      const belowLast = polarity === 'below' ? y > last.bottom + lastH * .35 : y > last.bottom + .5;
+      const belowLast = polarity === 'below'
+        ? y > last.bottom + Math.max(2, lastH * .5) && (lastMainLabelY === null || bands.length > grid.length || y > lastMainLabelY + Math.max(2.5, medianHeight * .45))
+        : y > last.bottom + .8;
       if (!belowLast || y >= 99.5 || y - last.bottom > rowPitch * 1.8) continue;
       const top = polarity === 'below'
-        ? Math.max(last.bottom + .3, y - medianHeight * .9)
-        : Math.max(last.bottom + .3, y - medianHeight * .25);
+        ? Math.max(last.bottom + .5, y - medianHeight * .9)
+        : Math.max(last.bottom + .5, y - medianHeight * .25);
       const bottom = Math.min(99.5, Math.max(top + Math.max(2, medianHeight * .6), top + medianHeight));
-      if (bottom - top >= 1.5) {
+      if (bottom - top >= 1.5 && top >= last.bottom + .5) {
         bands.push({
           top,
           bottom,

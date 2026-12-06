@@ -18,13 +18,9 @@ const palette = ['#c2410c', '#0369a1', '#15803d', '#7e22ce', '#be123c', '#0e7490
 type HandleDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 const HANDLES: { dir: HandleDir; left: string; top: string; cursor: string; es: string; en: string }[] = [
   { dir: 'nw', left: '0%', top: '0%', cursor: 'nwse-resize', es: 'Redimensionar esquina superior izquierda', en: 'Resize top-left corner' },
-  { dir: 'n', left: '50%', top: '0%', cursor: 'ns-resize', es: 'Redimensionar borde superior', en: 'Resize top edge' },
   { dir: 'ne', left: '100%', top: '0%', cursor: 'nesw-resize', es: 'Redimensionar esquina superior derecha', en: 'Resize top-right corner' },
-  { dir: 'e', left: '100%', top: '50%', cursor: 'ew-resize', es: 'Redimensionar borde derecho', en: 'Resize right edge' },
   { dir: 'se', left: '100%', top: '100%', cursor: 'nwse-resize', es: 'Redimensionar esquina inferior derecha', en: 'Resize bottom-right corner' },
-  { dir: 's', left: '50%', top: '100%', cursor: 'ns-resize', es: 'Redimensionar borde inferior', en: 'Resize bottom edge' },
   { dir: 'sw', left: '0%', top: '100%', cursor: 'nesw-resize', es: 'Redimensionar esquina inferior izquierda', en: 'Resize bottom-left corner' },
-  { dir: 'w', left: '0%', top: '50%', cursor: 'ew-resize', es: 'Redimensionar borde izquierdo', en: 'Resize left edge' },
 ];
 
 function resizeByHandle(startCrop: Crop, dir: HandleDir, dx: number, dy: number): Crop {
@@ -58,6 +54,8 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
   const url = usePhotoUrl(fullImage ? source.preview : source.paperPreview);
   const { zoom, setZoom, scroll } = useImageZoom();
   const [mode, setMode] = useState<'navigate' | 'move' | 'draw'>('navigate');
+  const [wideView, setWideView] = useState(false);
+  const [focusActive, setFocusActive] = useState(false);
   const drag = useRef<{ x: number; y: number; crop: Crop; action: 'move' | 'draw' | HandleDir; wasDraw: boolean } | null>(null);
   const imageArea = useRef<HTMLDivElement>(null);
   const confirmedEnabled = enabledLeads.filter(lead => source.confirmed[lead]).length;
@@ -147,14 +145,16 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
     && source.ocrStatus !== 'working'
     && (bulkConfirmation || (confirmedEnabled === enabledLeads.length && (!enabledLong || Boolean(source.confirmed['II-long']))));
 
-  return <section className="ecg-sheet-review" aria-label={es ? 'Revisar las derivaciones sobre el ECG' : 'Review leads on the ECG'}>
+  return <section className={`ecg-sheet-review${wideView ? ' is-wide' : ''}`} aria-label={es ? 'Revisar las derivaciones sobre el ECG' : 'Review leads on the ECG'}>
     <div className="ecg-sheet-main">
       <div className="ecg-sheet-toolbar">
         <div><h2>{es ? 'Ubica y confirma las derivaciones' : 'Locate and confirm the leads'}</h2>
-          <p>{es ? 'Toca un recuadro para seleccionarlo, arrástralo directamente o usa sus 8 tiradores para redimensionar sin cambiar de herramienta.' : 'Tap a box to select it, drag it directly, or use its 8 handles to resize without switching tools.'}</p></div>
+          <p>{es ? 'Toca un recuadro para seleccionarlo, arrástralo directamente o usa sus 4 esquinas para redimensionar sin cambiar de herramienta.' : 'Tap a box to select it, drag it directly, or use its 4 corners to resize without switching tools.'}</p></div>
         <SelectionGuide es={es} /><ZoomButtons zoom={zoom} onChange={setZoom} es={es} />
         <div className="ecg-r-actions">
           <button type="button" className="ecg-r-secondary" aria-pressed={mode === 'navigate'} onClick={() => setMode('navigate')}>{es ? 'Navegar' : 'Navigate'}</button>
+          <button type="button" className="ecg-r-secondary" aria-pressed={wideView} onClick={() => setWideView(value => !value)}>{es ? 'Pantalla ancha' : 'Wide view'}</button>
+          <button type="button" className="ecg-r-secondary" aria-pressed={focusActive} disabled={!regionsVisible} onClick={() => setFocusActive(value => !value)}>{es ? 'Solo derivación activa' : 'Focus active lead'}</button>
           {source.paper && <button type="button" className="ecg-r-secondary" onClick={() => setFullImage(value => !value)}>{fullImage ? (es ? 'Centrar en el ECG' : 'Focus ECG') : (es ? 'Ver imagen completa' : 'View full image')}</button>}
           <button type="button" className="ecg-r-secondary" disabled={source.ocrStatus === 'working' || !regionsVisible} aria-pressed={mode === 'move'} onClick={() => setMode('move')}>{es ? 'Mover recuadro' : 'Move rectangle'}</button>
           <button type="button" className="ecg-r-secondary" disabled={source.ocrStatus === 'working' || !regionsVisible} aria-pressed={mode === 'draw'} onClick={() => setMode('draw')}>{es ? 'Nuevo recuadro' : 'New rectangle'}</button>
@@ -191,9 +191,9 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
           })}
         </div>}
       </div>
-      <p className="ecg-r-muted" aria-live="polite">{mode === 'draw' ? (es ? `Dibuja la nueva zona de ${leadName(active, language)} sobre la imagen.` : `Draw the new ${leadName(active, language)} region on the image.`) : (es ? 'Arrastra el recuadro activo o sus 8 tiradores directamente. Desliza fuera del recuadro para desplazar la hoja ampliada.' : 'Drag the active box or any of its 8 handles directly. Swipe outside the box to pan the zoomed sheet.')}</p>
+      <p className="ecg-r-muted" aria-live="polite">{mode === 'draw' ? (es ? `Dibuja la nueva zona de ${leadName(active, language)} sobre la imagen.` : `Draw the new ${leadName(active, language)} region on the image.`) : (es ? 'Arrastra el recuadro activo o sus 4 esquinas directamente. Desliza fuera del recuadro para desplazar la hoja ampliada.' : 'Drag the active box or any of its 4 corners directly. Swipe outside the box to pan the zoomed sheet.')}</p>
       <div ref={scroll} className="ecg-sheet-scroll">
-        <div ref={imageArea} className={`ecg-sheet-image is-${mode}`} style={{ width: `${zoom}%`, aspectRatio: `${viewWidth}/${viewHeight}`, minHeight: 0 }} onPointerDown={event => {
+        <div ref={imageArea} className={`ecg-sheet-image is-${mode}${focusActive ? ' is-focus-active' : ''}`} style={{ width: `${zoom}%`, aspectRatio: `${viewWidth}/${viewHeight}`, minHeight: 0 }} onPointerDown={event => {
           if (!event.isPrimary || mode === 'navigate' || event.button !== 0 || source.ocrStatus === 'working' || !regionsVisible) return;
           const p = point(event);
           if (mode === 'move' && (p.x < crop.left || p.x > crop.right || p.y < crop.top || p.y > crop.bottom)) return;
@@ -303,7 +303,10 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
           </button>;
         })}
       </nav>}
-      {regionsVisible && <div className="ecg-mobile-adjust"><strong>{leadName(active, language)}</strong><CropControls crop={crop} onChange={updateCrop} es={es} disabled={source.ocrStatus === 'working'} /></div>}
+      {regionsVisible && <details className="ecg-mobile-adjust">
+        <summary>{es ? `Ajuste fino con botones (opcional) · ${leadName(active, language)}` : `Fine button controls (optional) · ${leadName(active, language)}`}</summary>
+        <CropControls crop={crop} onChange={updateCrop} es={es} disabled={source.ocrStatus === 'working'} />
+      </details>}
     </div>
     <aside className="ecg-sheet-sidebar" aria-label={es ? 'Panel de derivaciones' : 'Lead panel'}>
       {!regionsVisible && <div className="ecg-r-error" role="status"><p>{es ? 'No se localizaron filas de trazado con suficiente evidencia. No se han colocado recuadros automáticos sobre el fondo. Puedes revisar otra imagen o colocar una plantilla manual.' : 'Tracing rows could not be located with sufficient evidence. No automatic boxes have been placed on the background. Try another image or place a manual template.'}</p>
