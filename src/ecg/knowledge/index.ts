@@ -2,8 +2,10 @@ import type { Lead, Measurements } from '../../cases';
 import type { Localized } from '../analysisTypes';
 import type { ClinicalContext } from '../context';
 import type { GlobalFeatures, LeadDetail } from '../estimate';
+import type { DifferentialResolution, DiscriminatingInput } from './differentialReasoning';
 import { buildFeatures, presumptiveDiagnosis } from './engine';
-import type { EntityResult, KnowledgeBase,Reference } from './engine';
+import type { EntityResult, KnowledgeBase, Reference, WeightTraceEntry } from './engine';
+export type { WeightTraceEntry } from './engine';
 import rhythm from './kb/rhythm.json';
 import conduction from './kb/conduction.json';
 import chamber from './kb/chamber.json';
@@ -28,49 +30,157 @@ export const knowledgeBase: KnowledgeBase = {
     'beta-blocker-ccb-effect': { es: 'Efecto de betabloqueantes o calcioantagonistas', en: 'Beta-blocker or calcium-channel-blocker effect' },
   },
 };
-export const KNOWLEDGE_VERSION = 'cardioekg-kb-1.4.0';
+export const KNOWLEDGE_VERSION = 'cardioekg-kb-1.5.0';
 
 /** Serializable result stored in CaseAnalysis (no functions, no predicates). */
 export type PresumptiveEntity = {
-  id: string; name: Localized; category: string; urgency: 'emergent' | 'urgent' | 'routine';
-  status: EntityResult['status']; strength: EntityResult['strength']; evidence: EntityResult['evidence'];
-  met: Localized[]; against: Localized[]; missing: Localized[]; context: Localized[];
-  performance: string[]; mimics: Localized[]; nextSteps?: Localized; limitations?: Localized;
+  id: string;
+  name: Localized;
+  category: string;
+  urgency: 'emergent' | 'urgent' | 'routine';
+  status: EntityResult['status'];
+  strength: EntityResult['strength'];
+  evidence: EntityResult['evidence'];
+  weight: number;
+  ecgOnlyWeight: number;
+  contextDeltaWeight: number;
+  weightTrace: WeightTraceEntry[];
+  supportLabel: Localized;
+  /** Met criteria enriched with the measured ECG/clinical datum when available. */
+  met: Localized[];
+  /** Weakening findings (measured absent required/supporting criteria, active exclusions, or confounders). */
+  against: Localized[];
+  /** Unevaluated criteria (missing tracing signals or missing clinical context). */
+  missing: Localized[];
+  supportingSpecific: Localized[];
+  supportingShared: Localized[];
+  weakening: Localized[];
+  unevaluated: Localized[];
+  context: Localized[];
+  performance: Localized[];
+  mimics: Localized[];
+  nextSteps?: Localized;
+  limitations?: Localized;
   references: Reference[];
 };
 export type PresumptiveSummary = {
-  knowledgeVersion: string; summary: Localized;
-  primary: PresumptiveEntity | null; concurrent: PresumptiveEntity[]; differentials: PresumptiveEntity[]; cannotExclude: PresumptiveEntity[];
+  knowledgeVersion: string;
+  summary: Localized;
+  resolution: DifferentialResolution;
+  resolutionRationale: Localized;
+  sharedFindings: Localized[];
+  discriminatingMissingInputs: DiscriminatingInput[];
+  primary: PresumptiveEntity | null;
+  competing: PresumptiveEntity[];
+  concurrent: PresumptiveEntity[];
+  subsumed: PresumptiveEntity[];
+  baseRhythm: PresumptiveEntity | null;
+  differentials: PresumptiveEntity[];
+  cannotExclude: PresumptiveEntity[];
+  contextWeightedOrder?: string[];
   evaluated: number;
 };
 
 const pct = (v: number) => `${Math.round(v * 100)} %`;
-function toEntity(r: EntityResult): PresumptiveEntity {
-  const refIds = new Set([...(r.entity.references ?? []), ...r.entity.criteria.flatMap(c => c.ref ? [c.ref] : []), ...(r.entity.confounders ?? []).flatMap(c => c.ref ? [c.ref] : [])]);
-  const performance = r.criteria.filter(c => !r.confoundingNotes.length && c.result === true && (c.sensitivity !== undefined || c.specificity !== undefined || c.lrPositive !== undefined))
-    .map(c => [c.text.es, c.sensitivity !== undefined ? `S ${pct(c.sensitivity)}` : '', c.specificity !== undefined ? `E ${pct(c.specificity)}` : '', c.lrPositive !== undefined ? `LR+ ${c.lrPositive}` : ''].filter(Boolean).join(' · '));
-  return {
-    id: r.entity.id, name: r.entity.name, category: r.entity.category, urgency: r.entity.urgency,
-    status: r.status, strength: r.strength, evidence: r.evidence,
-    met: [...r.criteria.filter(c => c.result === true && c.role !== 'exclusion').map(c => c.text), ...r.observations],
-    against: [...r.criteria.filter(c => (c.result === false && c.role === 'required') || (c.result === true && c.role === 'exclusion')).map(c => c.text), ...r.confoundingNotes],
-    missing: r.missing.map(c => c.text), context: r.contextNotes, performance,
-    mimics: (r.entity.mimics ?? []).map(id => knowledgeBase.entities.find(e => e.id === id)?.name ?? knowledgeBase.glossary?.[id]).filter((n): n is Localized => !!n),
-    nextSteps: r.entity.nextSteps, limitations: r.entity.limitations,
-    references: knowledgeBase.references.filter(ref => refIds.has(ref.id)).map(ref=>({...ref})),
-  };
-}
+const pctEn = (v: number) => `${Math.round(v * 100)}%`;
 
 export function presumptiveFromMeasurements(args: {
-  values: Measurements; details: Partial<Record<Lead, LeadDetail>>; global?: GlobalFeatures | null;
-  rhythm: { rrCv: number | null; beatCount: number } | null; qtcMs: number | null; context: ClinicalContext;
+  values: Measurements;
+  details: Partial<Record<Lead, LeadDetail>>;
+  global?: GlobalFeatures | null;
+  rhythm: { rrCv: number | null; beatCount: number } | null;
+  qtcMs: number | null;
+  context: ClinicalContext;
 }): PresumptiveSummary {
   const features = buildFeatures(args);
   const d = presumptiveDiagnosis(knowledgeBase, features, args.context);
+
+  const toEntity = (r: EntityResult): PresumptiveEntity => {
+    const refIds = new Set([
+      ...(r.entity.references ?? []),
+      ...r.entity.criteria.flatMap(c => (c.ref ? [c.ref] : [])),
+      ...(r.entity.confounders ?? []).flatMap(c => (c.ref ? [c.ref] : [])),
+    ]);
+    const diff = d.entitySummaryByResult.get(r)!;
+    const performance: Localized[] = r.criteria
+      .filter(
+        c =>
+          !r.confoundingNotes.length &&
+          c.result === true &&
+          (c.sensitivity !== undefined || c.specificity !== undefined || c.lrPositive !== undefined)
+      )
+      .map(c => {
+        const impliedLr =
+          c.sensitivity !== undefined && c.specificity !== undefined && c.specificity < 1
+            ? c.sensitivity / (1 - c.specificity)
+            : undefined;
+        const separateCohort =
+          impliedLr !== undefined && c.lrPositive !== undefined && Math.abs(impliedLr - c.lrPositive) / Math.max(impliedLr, c.lrPositive) > 0.35;
+        const esParts = [
+          c.text.es,
+          c.sensitivity !== undefined ? `S ${pct(c.sensitivity)}` : '',
+          c.specificity !== undefined ? `E ${pct(c.specificity)}` : '',
+          c.lrPositive !== undefined ? `LR+ ${c.lrPositive}${separateCohort ? ' (otra cohorte)' : ''}` : '',
+        ].filter(Boolean);
+        const enParts = [
+          c.text.en,
+          c.sensitivity !== undefined ? `Se ${pctEn(c.sensitivity)}` : '',
+          c.specificity !== undefined ? `Sp ${pctEn(c.specificity)}` : '',
+          c.lrPositive !== undefined ? `LR+ ${c.lrPositive}${separateCohort ? ' (separate cohort)' : ''}` : '',
+        ].filter(Boolean);
+        return { es: esParts.join(' · '), en: enParts.join(' · ') };
+      });
+
+    const met = [...diff.supportingSpecific, ...diff.supportingShared];
+    const against = diff.weakening;
+    const missing = diff.unevaluated;
+
+    return {
+      id: r.entity.id,
+      name: r.entity.name,
+      category: r.entity.category,
+      urgency: r.entity.urgency,
+      status: r.status,
+      strength: r.strength,
+      evidence: r.evidence,
+      weight: r.weight,
+      ecgOnlyWeight: r.ecgOnlyWeight,
+      contextDeltaWeight: r.contextDeltaWeight,
+      weightTrace: r.weightTrace,
+      supportLabel: diff.supportLabel,
+      met: met.length ? met : r.observations,
+      against,
+      missing,
+      supportingSpecific: diff.supportingSpecific,
+      supportingShared: diff.supportingShared,
+      weakening: diff.weakening,
+      unevaluated: diff.unevaluated,
+      context: r.contextNotes,
+      performance,
+      mimics: (r.entity.mimics ?? [])
+        .map(id => knowledgeBase.entities.find(e => e.id === id)?.name ?? knowledgeBase.glossary?.[id])
+        .filter((n): n is Localized => !!n),
+      nextSteps: r.entity.nextSteps,
+      limitations: r.entity.limitations,
+      references: knowledgeBase.references.filter(ref => refIds.has(ref.id)).map(ref => ({ ...ref })),
+    };
+  };
+
   return {
-    knowledgeVersion: KNOWLEDGE_VERSION, summary: d.summary,
-    primary: d.primary ? toEntity(d.primary) : null, concurrent: d.concurrent.map(toEntity),
-    differentials: d.differentials.map(toEntity), cannotExclude: d.cannotExclude.map(toEntity),
+    knowledgeVersion: KNOWLEDGE_VERSION,
+    summary: d.summary,
+    resolution: d.resolution,
+    resolutionRationale: d.resolutionRationale,
+    sharedFindings: d.sharedFindings,
+    discriminatingMissingInputs: d.discriminatingMissingInputs,
+    primary: d.primary ? toEntity(d.primary) : null,
+    competing: d.competing.map(toEntity),
+    concurrent: d.concurrent.map(toEntity),
+    subsumed: d.subsumed.map(toEntity),
+    baseRhythm: d.baseRhythm ? toEntity(d.baseRhythm) : null,
+    differentials: d.differentials.map(toEntity),
+    cannotExclude: d.cannotExclude.map(toEntity),
+    contextWeightedOrder: d.contextWeightedOrder,
     evaluated: d.all.filter(r => r.status !== 'not-evaluable').length,
   };
 }

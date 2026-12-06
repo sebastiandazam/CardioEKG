@@ -1,6 +1,8 @@
 import {PreexcitationPanel} from './ecg/PreexcitationPanel';
 import {ClinicalDisclaimer} from './ClinicalDisclaimer';
 import { PresumptivePanel } from './ecg/knowledge/PresumptivePanel';
+import { MultiLeadGrid } from './ecg/MultiLeadGrid';
+import { InteractiveCalipers } from './ecg/InteractiveCalipers';
 import {initialSession,sessionReducer,pageFromHash} from './navigation/session';
 import type {Page} from './navigation/session';
 import {ClinicalContextForm} from './ecg/ClinicalContextForm';
@@ -15,12 +17,12 @@ import type {WaveMavenSample} from './integrations/waveMaven';
 import {BioDigitalPanel} from './integrations/BioDigital';
 import {OpenEvidencePanel} from './integrations/OpenEvidence';
 import {RemoteAnalysis} from './integrations/RemoteAnalysis';
-import {usePythonAnalysis,measureCase} from './ecg/usePythonAnalysis';
+import {usePythonAnalysis} from './ecg/usePythonAnalysis';
 import {PythonStatus} from './ecg/PythonStatus';
 import type {CaseAnalysis} from './ecg/analysisTypes';
 import {measurementReason} from './ecg/estimate';
 import {teachingCycle} from './anatomy/activation';
-import { lazy, Suspense, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { Component, Fragment, lazy, Suspense, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { getEvidence, getManagement, openEvidenceUrl, type FindingId } from './evidence'
 import { LanguageContext, strings, useLanguage, type Language } from './locale'
@@ -29,8 +31,10 @@ import { clinicalCases } from './clinical'
 import { GitHubMark, Icon, type IconName } from './icons'
 import { Landing } from './landing/Landing'
 import { Intake, SafetyReminder, type IntakeAnswers } from './intake/Intake'
+import { ExpressIntake, defaultExpressIntake } from './intake/ExpressIntake'
+import type { StudyManifestEntry } from './study/studyCatalog'
 import { Terms, TermsEnabled } from './terms/context'
-import { Spark, Trace } from './Trace'
+import { Trace } from './Trace'
 import type { ResearchCase } from './research/ResearchCapture'
 import './style.css'
 import './redesign.css'
@@ -42,9 +46,60 @@ const Capture = lazy(() => import('./research/install').then(module => ({
   default: (props: Omit<Parameters<typeof module.ResearchCapture>[0], 'approvedModel'>) =>
     <module.ResearchCapture {...props} approvedModel={researchEnabled ? module.approvedModel : undefined}/>,
 })))
-const WaveMavenLibrary=lazy(()=>import('./integrations/WaveMaven.tsx').then(module=>({default:module.WaveMavenLibrary})));
+const StudyLibrary = lazy(() => import('./study/StudyLibrary').then(module => ({ default: module.StudyLibrary })));
 const DiagnosticAI=lazy(()=>import('./integrations/diagnosticAI/DiagnosticAI').then(module=>({default:module.DiagnosticAI})));
 const Heart3D = lazy(() => import('./anatomy/Heart3D').then(module => ({ default: module.Heart3D })))
+type ExternalBridgeRef = { caseId: number; context: { es: string; en: string }; diagnosis: { es: string; en: string }; launchUrl: string; attribution: string }
+
+class LazyErrorBoundary extends Component<
+  { language: Language; onHome?: () => void; resetKey?: string | number; children: ReactNode },
+  { hasError: boolean; retryCount: number }
+> {
+  state = { hasError: false, retryCount: 0 }
+
+  static getDerivedStateFromError() {
+    return { hasError: true }
+  }
+
+  componentDidUpdate(prevProps: { resetKey?: string | number }) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false })
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      const es = this.props.language === 'es'
+      return (
+        <div className="card lazy-error" role="alert">
+          <p>{es ? 'No se pudo cargar este módulo en este momento. Comprueba la conexión e inténtalo de nuevo.' : 'Could not load this module right now. Check your connection and try again.'}</p>
+          <div className="lazy-error-actions">
+            <button
+              type="button"
+              className="button button--primary"
+              onClick={() => this.setState((prev) => ({ hasError: false, retryCount: prev.retryCount + 1 }))}
+            >
+              {es ? 'Reintentar' : 'Retry'}
+            </button>
+            <button
+              type="button"
+              className="button button--subtle"
+              onClick={() => {
+                this.setState({ hasError: false })
+                if (this.props.onHome) this.props.onHome()
+                else window.location.hash = '#home'
+              }}
+            >
+              {es ? 'Volver al inicio' : 'Return home'}
+            </button>
+          </div>
+        </div>
+      )
+    }
+    return <Fragment key={this.state.retryCount}>{this.props.children}</Fragment>
+  }
+}
+
 type ViewerSnapshot={externalEvidence?:ExternalEvidenceNote;longSelected?:boolean;lead:Lead;cursor:number;context:ClinicalContext}
 const ui = {
   es: {
@@ -153,11 +208,16 @@ function Management({ item,analysis }: { item: ViewerCase;analysis:CaseAnalysis 
   </section>
 }
 
-function Viewer({ item, openLibrary, intake,snapshot,onSnapshot }: { item: ViewerCase; openLibrary: () => void; intake: IntakeAnswers | null;snapshot?:ViewerSnapshot;onSnapshot?:(value:ViewerSnapshot)=>void }) {
+function Viewer({ item, openLibrary, onHome, intake,snapshot,onSnapshot, quizMode, studyMeta }: { item: ViewerCase; openLibrary: () => void; onHome?: () => void; intake: IntakeAnswers | null;snapshot?:ViewerSnapshot;onSnapshot?:(value:ViewerSnapshot)=>void; quizMode?: boolean; studyMeta?: StudyManifestEntry }) {
   const { language, copy } = useLanguage()
+  const [quizRevealed, setQuizRevealed] = useState(false)
+  useEffect(() => { setQuizRevealed(false) }, [item.id, quizMode])
+  const maskQuiz = !!quizMode && !quizRevealed
   const [context,setContext]=useState<ClinicalContext>(snapshot?.context??item.clinicalContext??{})
   const [axisConfirmed,setAxisConfirmed]=useState(item.captureProvenance?.userConfirmedComparable??false)
-  const engineItem=useMemo(()=>({...item,...(axisConfirmed?{pythonAnalysis:undefined,captureProvenance:{commonRecording:true,commonCalibration:true,timing:'unknown' as const,...item.captureProvenance,userConfirmedComparable:true}}:{})}),[item,axisConfirmed])
+  const [manualWindows,setManualWindows]=useState<ViewerCase['measurementWindows']>(undefined)
+  const mergedWindows=useMemo(()=>manualWindows?{...item.measurementWindows,...manualWindows}:item.measurementWindows,[item.measurementWindows,manualWindows])
+  const engineItem=useMemo(()=>({...item,measurementWindows:mergedWindows,...(axisConfirmed||manualWindows?{pythonAnalysis:undefined}:{}),...(axisConfirmed?{captureProvenance:{commonRecording:true,commonCalibration:true,timing:'unknown' as const,...item.captureProvenance,userConfirmedComparable:true}}:{})}),[item,axisConfirmed,manualWindows,mergedWindows])
   const pythonState=usePythonAnalysis(engineItem)
   const analysisItem=useMemo(()=>({...engineItem,measurementEngine:'python' as const,pythonAnalysis:pythonState.result,clinicalContext:context}),[engineItem,pythonState.result,context])
   const comparison=useMemo(()=>assessComparability(analysisItem.traces,analysisItem.captureProvenance,analysisItem.synchronized,pythonState.result?.estimate.leadDetails??null),[analysisItem])
@@ -172,15 +232,55 @@ function Viewer({ item, openLibrary, intake,snapshot,onSnapshot }: { item: Viewe
   useEffect(()=>setIncludeReportNote(false),[context.freeText]);
   const [reportBusy,setReportBusy]=useState(false),[reportError,setReportError]=useState('')
   async function download(){if(reportBusy||pythonState.status!=='ready')return;setReportBusy(true);setReportError('');try{const module=await import('./report/report');await module.downloadReport({...analysisItem,measurements:resolved,externalEvidence},analysis,language,{detailed:detailedReport,includeFreeText:includeReportNote,includeExternalEvidence});setIncludeReportNote(false);setIncludeExternalEvidence(false);}catch{setReportError(language==='es'?'No se pudo generar el informe en este dispositivo. Conserva el caso y vuelve a intentar.':'Could not generate the report on this device. Keep the case and retry.');}finally{setReportBusy(false);}}
+  function serializeTrace(t: ViewerCase['rhythmTrace'] | undefined){
+    if(!t||!t.mv?.length||!(t.seconds>0))return null;
+    return {
+      seconds:t.seconds,
+      sampleRateHz:Number((t.mv.length/t.seconds).toFixed(3)),
+      samples:t.mv.length,
+      mv:Array.from(t.mv,v=>(Number.isFinite(v)?v:0)),
+    };
+  }
+  function exportAnonymousJson(){
+    const {freeText: _omitFreeText, ...structuredContext}=context;
+    const serializedTraces=Object.fromEntries(leads.flatMap(l=>{const s=serializeTrace(item.traces[l]);return s?[[l,s]]:[];}));
+    const serializedRhythmTrace=serializeTrace(item.rhythmTrace);
+    const payload={
+      schemaVersion:1,
+      appVersion:'v23.3',
+      exportedAt:new Date().toISOString(),
+      language,
+      engine:pythonState.result?.engine??analysisItem.measurementEngine??'unknown',
+      pattern:item.pattern,
+      measurements:analysis.measurements.map(m=>({key:m.key,value:m.value,unit:m.unit,status:m.status,confidence:m.confidence,sourceLeads:m.sourceLeads})),
+      clinicalContext:structuredContext,
+      presumptive:analysis.presumptive??null,
+      traces:serializedTraces,
+      rhythmTrace:serializedRhythmTrace,
+    };
+    const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url;a.download=`cardioekg-${item.id||'caso'}.json`;a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
   const finding = getEvidence(language).findings[item.pattern]
+  const availableDefaultLead=(item.rhythmLead&&item.traces[item.rhythmLead]?item.rhythmLead:leads.find(l=>item.traces[l])??'I') as Lead
   const [longSelected,setLongSelected]=useState(snapshot?.longSelected??!!item.rhythmTrace);
-  const [lead, setLead] = useState<Lead>(snapshot?.lead??item.rhythmLead??'I')
+  const [lead, setLead] = useState<Lead>(snapshot?.lead??availableDefaultLead)
   const [cursor, setCursor] = useState(() => {
     if(snapshot)return snapshot.cursor
     const qrs = item.markers?.find(marker => marker.phase === 'qrs')
     return qrs ? (qrs.start + qrs.end) / 2 : 0
   })
   const [playing, setPlaying] = useState(false)
+  const [viewMode, setViewMode] = useState<'single' | 'grid'>('single')
+  const [gainMmMv, setGainMmMv] = useState<5 | 10 | 20 | 'auto'>('auto')
+  const [calipersEnabled, setCalipersEnabled] = useState(false)
+  const [caliperT1, setCaliperT1] = useState(0.4)
+  const [caliperT2, setCaliperT2] = useState(0.56)
+  const [caliperPickMode, setCaliperPickMode] = useState<'seek' | 't1' | 't2'>('seek')
+  const [caliperRefMv, setCaliperRefMv] = useState<number | null>(null)
   const [teachingEnabled,setTeachingEnabled]=useState(false)
   const [teachingPattern,setTeachingPattern]=useState<string>('unassigned')
   const [expanded, setExpanded] = useState(false)
@@ -243,6 +343,14 @@ function Viewer({ item, openLibrary, intake,snapshot,onSnapshot }: { item: Viewe
       setManualPhase(available[(current + 1) % available.length])
     }
   }
+  const highlightedText=useMemo(()=>{
+    const pre=analysis.presumptive;
+    if(!pre)return '';
+    const p=pre.primary;
+    const parts=[...pre.sharedFindings.map(x=>x[language])];
+    if(p)parts.push(...p.met.map(x=>x[language]),...p.supportingSpecific.map(x=>x[language]),...p.supportingShared.map(x=>x[language]),...p.context.map(x=>x[language]));
+    return parts.join(' ');
+  },[analysis.presumptive,language]);
   const measurements: { key: keyof ViewerCase['measurements']; label: string; value: number | null; unit: string; icon: IconName }[] = [
     { key: 'rateBpm', label: copy.rate, value: resolved.rateBpm, unit: copy.beatsPerMinute, icon: 'heart' },
     { key: 'prMs', label: copy.pr, value: resolved.prMs, unit: 'ms', icon: 'clock' },
@@ -254,12 +362,26 @@ function Viewer({ item, openLibrary, intake,snapshot,onSnapshot }: { item: Viewe
     <div className="page-heading"><div><h1>{ui[language].review}</h1><p>{copy.viewerIntro}</p></div>
       <div className="viewer-heading-actions"><button type="button" className="button button--primary" disabled={reportBusy||pythonState.status!=='ready'} onClick={download}>{reportBusy?(language==='es'?'Generando PDF…':'Generating PDF…'):(language==='es'?'Descargar informe PDF':'Download PDF report')}</button><button className="button button--subtle" onClick={openLibrary}><Icon name="grid"/> {copy.explore} <Icon name="arrow"/></button></div>
     </div>
-    <div className="case-bar"><div className="case-label"><span className="case-icon"><Icon name="pulse"/></span><div><span>{item.origin === 'research' ? copy.reviewedFinding : copy.selectedCase}</span><strong><Terms>{item.title?.[language]??analysis.findings.find(f=>f.id!=='rate-range'&&f.id!=='axis-normal')?.label[language]??(language==='es'?'Impresión del ECG':'ECG impression')}</Terms></strong></div></div><div className="case-actions"><Origin item={item}/><a className="case-management-link" href="#presumptive-diagnosis" onClick={event => {
+    <div className="case-bar"><div className="case-label"><span className="case-icon"><Icon name="pulse"/></span><div><span>{item.origin === 'research' ? copy.reviewedFinding : copy.selectedCase}</span><strong><Terms>{maskQuiz?(language==='es'?'Caso en modo autoevaluación · evalúa el trazado antes de revelar':'Self-assessment quiz · read the ECG before revealing'):(item.title?.[language]??analysis.findings.find(f=>f.id!=='rate-range'&&f.id!=='axis-normal')?.label[language]??(language==='es'?'Impresión del ECG':'ECG impression'))}</Terms></strong></div></div><div className="case-actions"><Origin item={item}/><a className="case-management-link" href="#presumptive-diagnosis" onClick={event => {
       event.preventDefault()
       document.getElementById('presumptive-diagnosis')?.focus()
     }}>{copy.diagnosisLink} <Icon name="arrow"/></a></div></div>
+    {maskQuiz&&<section className="card quiz-banner" role="region" aria-label={language==='es'?'Modo autoevaluación':'Self-assessment mode'}>
+      <div>
+        <strong>{language==='es'?'Modo Autoevaluación (Quiz) activo':'Quiz Mode active (diagnosis hidden)'}</strong>
+        {studyMeta&&<p>{studyMeta.clinicalVignette[language]}</p>}
+      </div>
+      <button type="button" className="button button--primary" onClick={()=>setQuizRevealed(true)}>{language==='es'?'Revelar diagnóstico de referencia y perlas docentes':'Reveal reference diagnosis & teaching points'}</button>
+    </section>}
+    {studyMeta&&(!quizMode||quizRevealed)&&<section className="card educational-reference">
+      <h2>{studyMeta.source.toUpperCase()} · {studyMeta.recordId}</h2>
+      <p><strong>{studyMeta.title[language]}</strong></p>
+      <p>{studyMeta.summary[language]}</p>
+      {studyMeta.teachingPoints[language]?.length>0&&<ul>{studyMeta.teachingPoints[language].map((pt,i)=><li key={i}>{pt}</li>)}</ul>}
+      <a href={studyMeta.sourceUrl} target="_blank" rel="noreferrer">{studyMeta.attribution[language]}</a>
+    </section>}
     {intake && <p className="case-context"><strong>{ui[language].caseContext}</strong> · {ui[language].indications[intake.indication]} · {ui[language].settings[intake.setting]}</p>}
-    {item.educationalReference&&<section className="card educational-reference"><h2>{language==='es'?'Referencia docente de Wave-Maven':'Wave-Maven teaching reference'} · {item.educationalReference.caseId}</h2><p><strong>{item.educationalReference.diagnosis[language]}</strong></p><p>{language==='es'?'Diagnóstico publicado por la fuente. Se muestra separado de las medidas y de la impresión calculadas por CardioEKG.':'Diagnosis published by the source. Displayed separately from CardioEKG measurements and computed impression.'}</p><a href={item.educationalReference.sourceUrl} target="_blank" rel="noreferrer">{item.educationalReference.attribution}</a></section>}
+    {item.educationalReference&&!maskQuiz&&<section className="card educational-reference"><h2>{language==='es'?'Referencia docente de Wave-Maven':'Wave-Maven teaching reference'} · {item.educationalReference.caseId}</h2><p><strong>{item.educationalReference.diagnosis[language]}</strong></p><p>{language==='es'?'Diagnóstico publicado por la fuente. Se muestra separado de las medidas y de la impresión calculadas por CardioEKG.':'Diagnosis published by the source. Displayed separately from CardioEKG measurements and computed impression.'}</p><a href={item.educationalReference.sourceUrl} target="_blank" rel="noreferrer">{item.educationalReference.attribution}</a></section>}
     <ClinicalDisclaimer language={language}/>
     <PythonStatus state={pythonState} language={language}/>
     {/* 1 · Resumen: conclusión y medidas, lo primero que se lee */}
@@ -267,7 +389,7 @@ function Viewer({ item, openLibrary, intake,snapshot,onSnapshot }: { item: Viewe
       <div className="review-conclusion card">
         <span className="review-eyebrow">{language==='es'?'Conclusión de la lectura':'Reading conclusion'}</span>
         <p><Terms>{pythonState.status==='ready'?(analysis.systematic&&analysis.systematic.level!=='insufficient'?analysis.systematic.conclusion:analysis.impression)[language]:(language==='es'?'El motor está calculando las medidas. La interpretación aparecerá al completar el análisis.':'The engine is calculating measurements. Interpretation will appear when analysis completes.')}</Terms></p>
-        <div className="review-conclusion-meta"><ConfidenceBadge value={analysis.confidence} language={language}/>{analysis.systematic?.level==='partial'&&<span className="review-partial">{language==='es'?'Lectura parcial: revisa lo no evaluable':'Partial reading: check what was not evaluable'}</span>}</div>
+        <div className="review-conclusion-meta"><ConfidenceBadge value={analysis.confidence} language={language}/>{analysis.systematic?.level==='partial'&&<span className="review-partial">{language==='es'?'Lectura parcial: revisa lo no evaluable':'Partial reading: check what was not evaluable'}</span>}<button type="button" className="button button--subtle" onClick={()=>document.getElementById('viewer-clinical-context')?.scrollIntoView({behavior:'smooth'})}>{language==='es'?'Editar contexto clínico (opcional)':'Edit clinical context (optional)'}</button></div>
       </div>
       <div className="measurements" aria-label={copy.measurements}>{measurements.map(metric=>{const detail=analysis.measurements.find(m=>m.key===metric.key)!;return <div key={metric.key} className="card measure"><span className="measure-icon"><Icon name={metric.icon}/></span><div><span><Terms>{metric.label}</Terms></span><strong>{detail.status==='estimated'&&metric.value!==null?'≈ ':''}{detail.status==='not-applicable'?(language==='es'?'No aplicable':'Not applicable'):metric.value===null?'—':new Intl.NumberFormat(language,{maximumFractionDigits:1}).format(metric.value)} <small>{metric.value===null?'':metric.unit}</small></strong><span>{detail.status==='manual'?copy.calipers:detail.status==='source'?(language==='es'?'Valor del caso':'Case value'):detail.status==='estimated'?copy.estimate:''}</span><span className="measure-reason">{detail.reason[language]}</span><details><summary>{language==='es'?'Método':'Method'}</summary><p>{detail.method[language]}</p><ConfidenceBadge value={detail.confidence} language={language}/><p>{detail.sourceLeads.join(', ')}</p></details></div></div>})}</div>
         {resolved.axisDeg===null&&comparison.requiresConfirmation&&(!item.captureProvenance||item.captureProvenance.commonCalibration)&&<div className="axis-comparison"><p>{comparison.reason[language]}</p><label><input type="checkbox" checked={axisConfirmed} onChange={e=>setAxisConfirmed(e.target.checked)}/>{language==='es'?'Confirmo que I y aVF pertenecen al mismo ECG, tienen la misma calibración y contienen latidos comparables.':'I confirm that I and aVF belong to the same ECG, have the same calibration and contain comparable beats.'}</label></div>}
@@ -279,29 +401,50 @@ function Viewer({ item, openLibrary, intake,snapshot,onSnapshot }: { item: Viewe
       <div className="review-main">
       <section className="card waveform-card" aria-label={copy.waveform}>
         <div className="card-head"><div className="section-title"><span className="heading-icon"><Icon name="wave"/></span><div><h2>{copy.waveform}</h2><p>{item.synchronized ? copy.simultaneous : lead === 'II' ? (longSelected ? copy.rhythmLong : copy.rhythmShort) : copy.leadSegment}</p></div></div>
-          <button className="icon-button expand-button" aria-label={expanded ? copy.shrink : copy.enlarge} onClick={() => setExpanded(value => !value)}><Icon name={expanded ? 'minimize' : 'maximize'}/></button>
+          <div className="plot-toolbar">
+            <button type="button" className="button button--subtle" aria-pressed={viewMode==='grid'} onClick={()=>setViewMode(v=>v==='single'?'grid':'single')}>{viewMode==='grid'?(language==='es'?'Derivación única':'Single lead'):(language==='es'?'12 derivaciones (4×3)':'12 leads (4×3)')}</button>
+            <label className="plot-gain-label">
+              <span className="sr-only">{language==='es'?'Ganancia vertical':'Vertical gain'}</span>
+              <select className="plot-gain-select" aria-label={language==='es'?'Ganancia vertical (mm/mV)':'Vertical gain (mm/mV)'} value={String(gainMmMv)} onChange={e=>{const v=e.target.value;setGainMmMv(v==='auto'?'auto':Number(v) as 5|10|20);}}>
+                <option value="auto">Auto</option>
+                <option value="5">5 mm/mV</option>
+                <option value="10">10 mm/mV</option>
+                <option value="20">20 mm/mV</option>
+              </select>
+            </label>
+            <button className="icon-button expand-button" aria-label={expanded ? copy.shrink : copy.enlarge} onClick={() => setExpanded(value => !value)}><Icon name={expanded ? 'minimize' : 'maximize'}/></button>
+          </div>
         </div>
-        <div className="lead-controls" aria-label={copy.selectedLead}>{leads.map(value => <button key={value} className={!longSelected&&lead === value ? 'selected' : ''} disabled={!item.traces[value]} aria-pressed={lead === value} onClick={() => {setLongSelected(false);changeLead(value)}}>{value}</button>)}{item.rhythmTrace&&<button className={longSelected?'selected':''} aria-pressed={longSelected} onClick={()=>{changeLead('II');setLongSelected(true)}}>{language==='es'?'Tira larga de II':'Long II strip'}</button>}</div>
-        <div className="plot-container">
-          <Trace deltaWindows={showBounds?(longSelected?analysis.rhythmAnalysis?.features.deltaEvidence?.windows:analysis.preexcitation?.leads[lead]?.windows):undefined} measurementWindows={showBounds?analysis.measurements.flatMap(m=>(m.windows??[]).filter(w=>w.lead===lead&&(w.captureLead??w.lead)===(longSelected?'II-long':lead)).map(w=>({...w,label:m.key}))):undefined} boundaries={showBounds?(longSelected?analysis.rhythmAnalysis?.markers:analysis.leads.find(l=>l.lead===lead)?.markers):undefined} trace={trace} lead={lead} from={from} length={windowLength} cursor={cursor} active={active} onSeek={seek}/>
-          <div className="ticks" aria-hidden="true">{labels.map((n, index) => <span key={n}>{Number((from + index * windowLength / 5).toFixed(2)).toLocaleString(copy.locale)} s</span>)}</div>
-        </div>
-        <label className="boundary-toggle"><input type="checkbox" checked={showBounds} onChange={e=>setShowBounds(e.target.checked)}/>{language==='es'?'Mostrar límites: P verde, QRS rojo, T azul; candidatos delta violetas y correcciones manuales moradas.':'Show boundaries: P green, QRS red, T blue; delta candidates violet and manual corrections purple.'}</label>
-        <div className="playback">
-          <button className="play-button" aria-label={playing ? copy.pause : copy.play} onClick={() => setPlaying(value => !value)} disabled={!trace}><Icon name={playing ? 'pause' : 'play'}/></button>
-          <span className="play-time">{cursor.toLocaleString(copy.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s</span>
-          <input aria-label={copy.position} type="range" min={0} max={duration || 1} step={0.01} value={cursor} onChange={event => seek(event.currentTarget.valueAsNumber)} disabled={!trace}/>
-          <label className="speed"><span className="sr-only">{copy.speed}</span><select value={speed} onChange={event => setSpeed(Number(event.currentTarget.value))}><option value={0.5}>{(0.5).toLocaleString(copy.locale)}×</option><option value={1}>1×</option><option value={2}>2×</option></select></label>
-        </div>
+        {viewMode==='grid'?(
+          <MultiLeadGrid traces={item.traces} rhythmTrace={item.rhythmTrace} selectedLead={lead} longSelected={longSelected} highlightedText={highlightedText} gainMmMv={gainMmMv} language={language} onSelectLead={(selected,isLong)=>{if(isLong){changeLead('II');setLongSelected(true);}else{setLongSelected(false);changeLead(selected);}setViewMode('single');}}/>
+        ):(
+          <>
+            <div className="lead-controls" aria-label={copy.selectedLead}>{leads.map(value => <button key={value} className={!longSelected&&lead === value ? 'selected' : ''} disabled={!item.traces[value]} aria-pressed={lead === value} onClick={() => {setLongSelected(false);changeLead(value)}}>{value}</button>)}{item.rhythmTrace&&<button className={longSelected?'selected':''} aria-pressed={longSelected} onClick={()=>{changeLead('II');setLongSelected(true)}}>{language==='es'?'Tira larga de II':'Long II strip'}</button>}</div>
+            <div className="plot-container">
+              <Trace calipers={calipersEnabled?{t1:caliperT1,t2:caliperT2}:null} caliperT1={calipersEnabled?caliperT1:undefined} caliperT2={calipersEnabled?caliperT2:undefined} caliperRefMv={calipersEnabled?caliperRefMv:null} caliperPickMode={calipersEnabled?caliperPickMode:'seek'} onPickCaliper={(target,ms)=>{const sec=Math.max(0,Math.min(duration||10,Number((ms/1000).toFixed(3))));if(target==='t1')setCaliperT1(sec);else setCaliperT2(sec);}} gainMmMv={gainMmMv} deltaWindows={showBounds?(longSelected?analysis.rhythmAnalysis?.features.deltaEvidence?.windows:analysis.preexcitation?.leads[lead]?.windows):undefined} measurementWindows={showBounds?analysis.measurements.flatMap(m=>(m.windows??[]).filter(w=>w.lead===lead&&(w.captureLead??w.lead)===(longSelected?'II-long':lead)).map(w=>({...w,label:m.key}))):undefined} boundaries={showBounds?(longSelected?analysis.rhythmAnalysis?.markers:analysis.leads.find(l=>l.lead===lead)?.markers):undefined} trace={trace} lead={lead} from={from} length={windowLength} cursor={cursor} active={active} onSeek={seek}/>
+              <div className="ticks" aria-hidden="true">{labels.map((n, index) => <span key={n}>{Number((from + index * windowLength / 5).toFixed(2)).toLocaleString(copy.locale)} s</span>)}</div>
+            </div>
+            <label className="boundary-toggle"><input type="checkbox" checked={showBounds} onChange={e=>setShowBounds(e.target.checked)}/>{language==='es'?'Mostrar límites: P verde, QRS rojo, T azul; candidatos delta violetas y correcciones manuales moradas.':'Show boundaries: P green, QRS red, T blue; delta candidates violet and manual corrections purple.'}</label>
+            <div className="playback">
+              <button className="play-button" aria-label={playing ? copy.pause : copy.play} onClick={() => setPlaying(value => !value)} disabled={!trace}><Icon name={playing ? 'pause' : 'play'}/></button>
+              <span className="play-time">{cursor.toLocaleString(copy.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s</span>
+              <input aria-label={copy.position} type="range" min={0} max={duration || 1} step={0.01} value={cursor} onChange={event => seek(event.currentTarget.valueAsNumber)} disabled={!trace}/>
+              <label className="speed"><span className="sr-only">{copy.speed}</span><select value={speed} onChange={event => setSpeed(Number(event.currentTarget.value))}><option value={0.5}>{(0.5).toLocaleString(copy.locale)}×</option><option value={1}>1×</option><option value={2}>2×</option></select></label>
+            </div>
+            <InteractiveCalipers enabled={calipersEnabled} onToggle={next=>{setCalipersEnabled(next);if(!next)setCaliperPickMode('seek');}} t1={caliperT1} t2={caliperT2} onChangeT1={setCaliperT1} onChangeT2={setCaliperT2} cursor={cursor} duration={duration} lead={longSelected?'II':lead} captureLead={longSelected?'II-long':lead} rateBpm={resolved.rateBpm} manualWindows={manualWindows} onApplyWindow={(key,win)=>setManualWindows(prev=>({...prev,[key]:[win]}))} onClearManual={()=>setManualWindows(undefined)} trace={trace?.mv} sampleRateHz={trace&&trace.seconds>0?trace.mv.length/trace.seconds:undefined} durationMs={duration>0?Math.round(duration*1000):undefined} gainMmMv={gainMmMv} pickMode={caliperPickMode} onPickModeChange={setCaliperPickMode} refMv={caliperRefMv} onRefMvChange={setCaliperRefMv} language={language}/>
+          </>
+        )}
       </section>
         {pythonState.status==='ready'&&<AnalysisPanel analysis={analysis} language={language} showConclusion={false}/>}
       </div>
       <aside className="review-side">
       <section className="heart-card" aria-label={copy.conductionModel}>
         <div className="heart-head"><div className="section-title"><div><h2>{ui[language].heart}</h2><p>{ui[language].reference}</p></div></div></div>
-        <Suspense fallback={<p className="anatomy-loading" role="status">{ui[language].loadingModel}</p>}>
-          <Heart3D language={language} phase={activePhase} progress={phaseProgress} activation={teachingPlayback?teaching:undefined} finding={teachingEnabled?teachingPattern:item.pattern} playing={playing} axisDeg={resolved.axisDeg} allowRemote={!researchEnabled && item.origin !== 'research'}/>
-        </Suspense>
+        <LazyErrorBoundary language={language} onHome={onHome} resetKey={item.id}>
+          <Suspense fallback={<p className="anatomy-loading" role="status">{ui[language].loadingModel}</p>}>
+            <Heart3D language={language} phase={activePhase} progress={phaseProgress} activation={teachingPlayback?teaching:undefined} finding={teachingEnabled?teachingPattern:item.pattern} playing={playing} axisDeg={resolved.axisDeg} allowRemote={!researchEnabled && item.origin !== 'research'}/>
+          </Suspense>
+        </LazyErrorBoundary>
         <div className="heart-footer"><div className="phase-controls" aria-label={copy.phase}>{phases.map(phase => <button key={phase} disabled={item.pattern === 'af' && phase === 'p'} aria-pressed={activePhase === phase} onClick={() => selectPhase(phase)}>{copy.phaseLabels[phase]}</button>)}</div><button className="icon-button heart-step" aria-label={copy.nextPhase} onClick={step}><Icon name="step"/></button></div>
         {<label className="heart3d-teaching-toggle"><input type="checkbox" checked={teachingEnabled} onChange={e=>setTeachingEnabled(e.target.checked)}/>{language==='es'?'Secuencia docente continua al recorrer el ECG':'Continuous teaching sequence while moving through the ECG'}</label>}
         {teachingEnabled&&<label className="teaching-scenario">{language==='es'?'Mecanismo docente (no diagnóstico del registro)':'Teaching mechanism (not a diagnosis of the recording)'}<select value={teachingPattern} onChange={e=>setTeachingPattern(e.target.value)}>{[['unassigned','Elegir mecanismo','Choose mechanism'],['sinus','Sinusal','Sinus'],['af','Fibrilación auricular','Atrial fibrillation'],['rbbb','Bloqueo de rama derecha','Right bundle branch block'],['lbbb','Bloqueo de rama izquierda','Left bundle branch block'],['avblock1','Retraso AV','AV delay'],['avblock2','Bloqueo AV de segundo grado','Second-degree AV block'],['avblock3','Bloqueo AV completo','Complete AV block'],['wpw','Vía accesoria / preexcitación','Accessory pathway / pre-excitation']].map(([value,es,en])=><option key={value} value={value}>{language==='es'?es:en}</option>)}</select></label>}
@@ -313,10 +456,10 @@ function Viewer({ item, openLibrary, intake,snapshot,onSnapshot }: { item: Viewe
       </aside>
     </div>
     {/* Historia clínica a todo el ancho: cambia la lectura sistemática al instante */}
-    <div className="review-context"><ClinicalContextForm value={context} onChange={setContext} language={language}/></div>
+    <div id="viewer-clinical-context" className="review-context"><ClinicalContextForm value={context} onChange={setContext} language={language}/></div>
     {/* 3 · Manejo y evidencia */}
     {pythonState.status==='ready'&&<Management item={item} analysis={analysis}/>}
-    {pythonState.status==='ready'&&<Suspense fallback={null}><DiagnosticAI item={analysisItem} analysis={analysis} language={language} recordingContext={recordingContext}/></Suspense>}
+    {pythonState.status==='ready'&&<LazyErrorBoundary language={language} onHome={onHome} resetKey={item.id}><Suspense fallback={null}><DiagnosticAI item={analysisItem} analysis={analysis} language={language} recordingContext={recordingContext}/></Suspense></LazyErrorBoundary>}
     <div className="detail-grid">
         {pythonState.status==='ready'&&<Evidence key={item.pattern + language} pattern={item.pattern} analysis={analysis} context={context} externalEvidence={externalEvidence} onExternalEvidence={setExternalEvidence} recordingContext={recordingContext}/>}
       <section className="card interpretation review-source"><div className="section-title"><span className="heading-icon"><Icon name="target"/></span><div><h2>{language==='es'?'Fuente del registro':'Recording source'}</h2><p>{copy.findingOrigins[item.findingOrigin]}</p></div></div>
@@ -334,42 +477,50 @@ function Viewer({ item, openLibrary, intake,snapshot,onSnapshot }: { item: Viewe
     {Object.values(item.measurementOrigins??{}).includes('automatic')&&<p className="measurement-method-note">{language==='es'?'Estimaciones automáticas de la señal, sin validación clínica independiente. PR: inicio de P a inicio de QRS; QRS: duración del complejo; QT sin corrección por frecuencia: inicio de QRS a final de T por pendiente terminal. El eje usa el área neta del QRS en I y aVF. Confirma las medidas antes de usarlas clínicamente.':'Automatic signal estimates, without independent clinical validation. PR: P onset to QRS onset; QRS: complex duration; QT without rate correction: QRS onset to T end using the terminal slope. Axis uses net QRS area in I and aVF. Confirm measurements before clinical use.'}</p>}
       <RemoteAnalysis item={analysisItem} local={analysis} language={language}/>
       <TrainingStatus language={language}/>
+      <div className="technical-export">
+        <button type="button" className="button button--subtle" disabled={pythonState.status!=='ready'} onClick={exportAnonymousJson}>{language==='es'?'Exportar JSON anónimo':'Export anonymous JSON'}</button>
+      </div>
     </details>
     {/* 5 · Informe */}
-    <div className="report-download card"><label><input type="checkbox" checked={detailedReport} onChange={e=>setDetailedReport(e.target.checked)}/>{language==='es'?'Informe técnico ampliado: método, trazados completos y bibliografía completa':'Expanded technical report: methods, full tracings and complete bibliography'}</label>{externalEvidence?.text.trim()&&<label><input type="checkbox" checked={includeExternalEvidence} onChange={e=>setIncludeExternalEvidence(e.target.checked)}/>{language==='es'?'Incluir la respuesta pegada de OpenEvidence y sus referencias en esta descarga (origen no verificado).':'Include the pasted OpenEvidence response and references in this download (origin unverified).'}</label>}{context.freeText?.trim()&&<details><summary>{language==='es'?'Nota clínica en el PDF (opcional)':'Clinical note in PDF (optional)'}</summary><p>{context.freeText}</p><label><input type="checkbox" checked={includeReportNote} onChange={e=>setIncludeReportNote(e.target.checked)}/>{language==='es'?'Incluir esta nota en esta descarga. Revisa que no contenga identificadores.':'Include this note in this download. Check for identifiers.'}</label></details>}<button type="button" className="button button--primary" disabled={reportBusy||pythonState.status!=='ready'} onClick={download}>{reportBusy?(language==='es'?'Generando PDF…':'Generating PDF…'):(language==='es'?'Descargar informe PDF':'Download PDF report')}</button>{reportError&&<p role="status">{reportError}</p>}<span>{language==='es'?'PDF resumido por defecto: conclusión, medidas y ventanas representativas de las 12 derivaciones.':'Summary PDF by default: conclusion, measurements and representative windows of all 12 leads.'}</span></div>
+    <div className="report-download card"><label><input type="checkbox" checked={detailedReport} onChange={e=>setDetailedReport(e.target.checked)}/>{language==='es'?'Informe técnico ampliado: método, trazados completos y bibliografía completa':'Expanded technical report: methods, full tracings and complete bibliography'}</label>{externalEvidence?.text.trim()&&<label><input type="checkbox" checked={includeExternalEvidence} onChange={e=>setIncludeExternalEvidence(e.target.checked)}/>{language==='es'?'Incluir la respuesta pegada de OpenEvidence y sus referencias en esta descarga (origen no verificado).':'Include the pasted OpenEvidence response and references in this download (origin unverified).'}</label>}{context.freeText?.trim()&&<details><summary>{language==='es'?'Nota clínica en el PDF (opcional)':'Clinical note in PDF (optional)'}</summary><p>{context.freeText}</p><label><input type="checkbox" checked={includeReportNote} onChange={e=>setIncludeReportNote(e.target.checked)}/>{language==='es'?'Incluir esta nota en esta descarga. Revisa que no contenga identificadores.':'Include this note in this download. Check for identifiers.'}</label></details>}<button type="button" className="button button--primary" disabled={reportBusy||pythonState.status!=='ready'} onClick={download}>{reportBusy?(language==='es'?'Generando PDF…':'Generating PDF…'):(language==='es'?'Descargar informe PDF':'Download PDF report')}</button><button type="button" className="button button--subtle" disabled={pythonState.status!=='ready'} onClick={exportAnonymousJson}>{language==='es'?'Exportar JSON anónimo':'Export anonymous JSON'}</button>{reportError&&<p role="status">{reportError}</p>}<span>{language==='es'?'PDF resumido por defecto: conclusión, medidas y ventanas representativas de las 12 derivaciones.':'Summary PDF by default: conclusion, measurements and representative windows of all 12 leads.'}</span></div>
   </>
 }
 
-function ExampleCard({item,select}:{item:ViewerCase;select:(item:ViewerCase)=>void}) {
-  const {language,copy}=useLanguage()
-  const analysis=useMemo(()=>analyzeCase({...item,measurementEngine:'python'}),[item])
-  const [busy,setBusy]=useState(false),[error,setError]=useState('')
-  async function report(){if(busy)return;setBusy(true);setError('');try{const measured=await measureCase(item);const result=analyzeCase(measured);const module=await import('./report/report');await module.downloadReport(measured,result,language);}catch{setError(language==='es'?'No se pudo generar el PDF. Abre el caso y vuelve a intentar.':'PDF could not be generated. Open the case and retry.');}finally{setBusy(false)}}
-  return <article className="card library-case"><Origin item={item}/><Spark trace={item.traces.II}/><h2><Terms>{item.title?.[language]??analysis.findings.find(f=>f.id!=='rate-range'&&f.id!=='axis-normal')?.label[language]??(language==='es'?'ECG de ejemplo':'Sample ECG')}</Terms></h2><p>{language==='es'?'Al abrir el caso o descargar el informe, el motor Python calcula las medidas desde las señales.':'Opening the case or downloading its report calculates measurements from the signals with the Python engine.'}</p><p>{item.attribution?.[language]}</p><div className="example-actions"><button type="button" className="case-link" onClick={()=>select(item)}>{copy.viewCase} <Icon name="arrow"/></button><button type="button" className="button button--subtle" disabled={busy} onClick={report}>{busy?(language==='es'?'Generando…':'Generating…'):(language==='es'?'Descargar informe PDF':'Download PDF report')}</button></div>{error&&<p role="status">{error}</p>}</article>
-}
-
-function Library({ select,onWaveAnalyze }: { select: (item: ViewerCase) => void;onWaveAnalyze:(sample:WaveMavenSample)=>void }) {
+function Library({
+  select,
+  onWaveAnalyze,
+  onWaveExternalBridge,
+  onHome,
+}: {
+  select: (item: ViewerCase, options?: { quizMode?: boolean; studyMeta?: StudyManifestEntry }) => void;
+  onWaveAnalyze: (sample: WaveMavenSample) => void;
+  onWaveExternalBridge?: (entry: ExternalBridgeRef) => void;
+  onHome?: () => void;
+}) {
   const { language, copy } = useLanguage()
-  const { findings } = getEvidence(language)
-  const [filter, setFilter] = useState<'all' | 'clinical' | 'simulation'>('all')
-  const shown = catalog.filter(item => filter === 'all' || item.origin === filter)
   return <>
     <div className="page-heading"><div><h1>{ui[language].examples}</h1><p>{copy.libraryIntro}</p></div></div>
-    <div className="library-toolbar"><div className="lead-controls" aria-label={copy.filter}>{(['all', 'clinical', 'simulation'] as const).map(key =>
-      <button key={key} className={filter === key ? 'selected' : ''} aria-pressed={filter === key} onClick={() => setFilter(key)}>{copy.caseFilters[key]}</button>)}</div></div>
-    <div className="library-grid">{shown.map(item=><ExampleCard key={item.id} item={item} select={select}/>)}</div>
-    {!shown.length && <p className="empty">{copy.noCases}</p>}
-    {filter!=='simulation'&&<Suspense fallback={<p role="status">{language==='es'?'Cargando Wave-Maven…':'Loading Wave-Maven…'}</p>}><WaveMavenLibrary language={language} onAnalyze={onWaveAnalyze}/></Suspense>}
+    <LazyErrorBoundary language={language} onHome={onHome}>
+      <Suspense fallback={<p role="status">{language === 'es' ? 'Cargando casos de estudio…' : 'Loading study cases…'}</p>}>
+        <StudyLibrary
+          language={language}
+          builtInCases={catalog}
+          onSelectCase={select}
+          onWaveAnalyze={onWaveAnalyze}
+          onWaveExternalBridge={onWaveExternalBridge}
+        />
+      </Suspense>
+    </LazyErrorBoundary>
   </>
 }
 
 const ClinicalLibrary=lazy(()=>import('./ecg/knowledge/ClinicalLibrary').then(m=>({default:m.ClinicalLibrary})))
 
-function Sources() {
+function Sources({ onHome }: { onHome?: () => void }) {
   const { language, copy } = useLanguage()
   const { sources } = getEvidence(language)
   return <><div className="page-heading"><div><h1>{copy.sources}</h1><p>{copy.sourcesIntro}</p></div></div>
-    <Suspense fallback={<p>{language==='es'?'Cargando biblioteca…':'Loading library…'}</p>}><ClinicalLibrary language={language}/></Suspense>
+    <LazyErrorBoundary language={language} onHome={onHome}><Suspense fallback={<p>{language==='es'?'Cargando biblioteca…':'Loading library…'}</p>}><ClinicalLibrary language={language}/></Suspense></LazyErrorBoundary>
     <div className="source-grid">{(['Medicina', 'Datos', 'Diseño', 'Consulta'] as const).map(kind => <section className="card source-card" key={kind}><h2>{copy.sourceKinds[kind]}</h2><SourceLinks ids={sources.filter(source => source.kind === kind).map(source => source.id)}/></section>)}</div>
   </>
 }
@@ -381,6 +532,9 @@ function App() {
   const [{page,item,intake,caseIntake,generation},dispatch]=useReducer(sessionReducer,initialSession)
   const [captureKey,setCaptureKey]=useState(0);
   const [pendingSample,setPendingSample]=useState<WaveMavenSample|null>(null),[captureSample,setCaptureSample]=useState<WaveMavenSample|null>(null);
+  const [captureContext,setCaptureContext]=useState<ClinicalContext>({});
+  const [externalBridge,setExternalBridge]=useState<ExternalBridgeRef|null>(null);
+  const [viewerMeta,setViewerMeta]=useState<{quizMode?:boolean;studyMeta?:StudyManifestEntry}|null>(null);
   const viewerSnapshot=useRef<{key:string;state:ViewerSnapshot}|null>(null)
   const viewRef = useRef<HTMLElement>(null)
 
@@ -395,8 +549,25 @@ function App() {
     if(window.location.hash!==`#${next}`)window.history.pushState({cardioekg:true,page:next},'',`#${next}`)
     requestAnimationFrame(()=>{if(next!=='intake')viewRef.current?.focus({preventScroll:true});window.scrollTo(0,0)})
   }
-  function openCase(selected:ViewerCase){dispatch({type:'open',item:selected});window.history.pushState({cardioekg:true,page:'viewer'},'','#viewer');window.scrollTo(0,0)}
-  function discardCase(){if(!window.confirm(language==='es'?'¿Descartar el caso de esta sesión?':'Discard this session’s case?'))return;dispatch({type:'discard'});viewerSnapshot.current=null;setPendingSample(null);setCaptureSample(null);window.history.pushState({cardioekg:true,page:'home'},'','#home')}
+  function openExpressCapture(opts?: { sample?: WaveMavenSample; context?: ClinicalContext; bridge?: ExternalBridgeRef; forceNew?: boolean }) {
+    const switching = Boolean(opts?.sample || opts?.bridge || opts?.forceNew || !intake);
+    if (switching) {
+      setPendingSample(null);
+      setCaptureSample(opts?.sample ?? null);
+      setExternalBridge(opts?.bridge ?? null);
+      setCaptureContext(opts?.context ?? opts?.sample?.clinicalContext ?? {});
+      setCaptureKey(k => k + 1);
+      dispatch({ type: 'intake', value: defaultExpressIntake() });
+    }
+    navigate('capture');
+  }
+  function openCase(selected:ViewerCase, options?: { quizMode?: boolean; studyMeta?: StudyManifestEntry }){
+    setViewerMeta(options ?? null);
+    dispatch({type:'open',item:selected});
+    window.history.pushState({cardioekg:true,page:'viewer'},'','#viewer');
+    window.scrollTo(0,0);
+  }
+  function discardCase(){if(!window.confirm(language==='es'?'¿Descartar el caso de esta sesión?':'Discard this session’s case?'))return;dispatch({type:'discard'});viewerSnapshot.current=null;setPendingSample(null);setCaptureSample(null);setExternalBridge(null);setCaptureContext({});setViewerMeta(null);window.history.pushState({cardioekg:true,page:'home'},'','#home')}
   useEffect(()=>{
     const requested=pageFromHash(window.location.hash)
     const first=requested==='viewer'?'home':requested==='capture'?'intake':requested
@@ -411,7 +582,7 @@ function App() {
     <header className="topbar">
       <button className="brand" onClick={() => navigate('home')}><BrandLogo/></button>
       <nav className="header-nav" aria-label={copy.navigation}>
-        <button type="button" aria-current={page === 'intake' || page === 'capture' ? 'step' : undefined} onClick={() => {setPendingSample(null);navigate('intake')}}>{ui[language].start}</button>
+        <button type="button" aria-current={page === 'intake' || page === 'capture' ? 'step' : undefined} onClick={() => openExpressCapture()}>{ui[language].start}</button>
         <button type="button" aria-current={page === 'library' ? 'page' : undefined} onClick={() => navigate('library')}>{ui[language].examples}</button>
         {intake&&page!=='capture'&&<button type="button" className="resume-case" onClick={()=>navigate('capture')}>{language==='es'?'Volver a la captura':'Return to capture'}</button>}
         {item&&page!=='viewer'&&<button type="button" className="resume-case" onClick={()=>navigate('viewer')}>{language==='es'?'Volver al caso':'Return to case'}</button>}
@@ -426,23 +597,45 @@ function App() {
         </div>
       </div>
     </header>
-    <aside className="experimental-release" aria-label={language==='es'?'Estado experimental':'Experimental status'}><strong>v23.1 · Experimental</strong><span>{language==='es'?'Uso educativo. Medidas y hallazgos orientativos, sin validación clínica independiente.':'Educational use. Provisional measurements and findings, without independent clinical validation.'}</span></aside>
+    <aside className="experimental-release" aria-label={language==='es'?'Estado experimental':'Experimental status'}><strong>v23.3 · Experimental</strong><span>{language==='es'?'Uso educativo. Medidas y hallazgos orientativos, sin validación clínica independiente.':'Educational use. Provisional measurements and findings, without independent clinical validation.'}</span></aside>
     <main className={page === 'home' ? 'landing-page' : 'content case-content'} ref={viewRef} tabIndex={-1}>
       {((page==='capture'&&intake&&intake.safety!=='clear')||(page==='viewer'&&item?.origin==='research'&&caseIntake&&caseIntake.safety!=='clear'))&&<SafetyReminder language={language}/>}
-      {page === 'home' && <Landing clinical={researchEnabled} onStart={() => {setPendingSample(null);navigate('intake')}} onExample={() => navigate('library')}/>}
+      {page === 'home' && <Landing clinical={researchEnabled} onStart={() => openExpressCapture()} onExample={() => navigate('library')}/>}
       {page==='intake'&&pendingSample&&<p className="card educational-reference">Wave-Maven · {pendingSample.reference.caseId}: {pendingSample.reference.context[language]}</p>}
       {page === 'intake' && <Intake language={language} onBack={() => navigate('home')} onComplete={answers => {if(intake&&!window.confirm(language==='es'?'¿Descartar la captura pendiente e iniciar otra?':'Discard the pending capture and start another?'))return;setCaptureSample(pendingSample);setPendingSample(null);setCaptureKey(k=>k+1);dispatch({type:'intake',value:answers}); navigate('capture') }}/>}
-      {intake && <div style={{display:page==='capture'?'block':'none'}} aria-hidden={page!=='capture'}><Suspense fallback={<p role="status">{copy.loadingCapture}</p>}>
-        <Capture key={captureKey} initialDocument={captureSample?.file} initialClinicalContext={captureSample?.clinicalContext} language={language} onConfirm={result => {const reference=captureSample?.reference;openCase({ ...result,id:reference?`wave-maven-${reference.caseId}-session`:'private-session',...(reference?{educationalReference:reference,title:reference.context,sourceUrl:reference.sourceUrl,attribution:{es:reference.attribution,en:reference.attribution}}:{})});setCaptureSample(null);}} onExit={() => {dispatch({type:'discard-capture'});setCaptureSample(null);setPendingSample(null);navigate('home')}}/>
-      </Suspense></div>}
-      {page === 'library' && <Library select={openCase} onWaveAnalyze={sample=>{setPendingSample(sample);navigate('intake')}}/>}
+      {intake && <div style={{display:page==='capture'?'block':'none'}} aria-hidden={page!=='capture'}>
+        {externalBridge&&<article className="card educational-reference">
+          <strong>Wave-Maven · {language==='es'?'Caso':'Case'} {externalBridge.caseId}</strong>
+          <p>{externalBridge.context[language]}</p>
+          <p>{language==='es'?'Descarga o copia la imagen/GIF en Wave-Maven y pégala o suéltala aquí abajo para estudiarla en Cardioscopio:':'Copy or download the ECG image/GIF from Wave-Maven and paste or drop it below to study it inside Cardioscope:'} <a href={externalBridge.launchUrl} target="_blank" rel="noreferrer">{externalBridge.launchUrl}</a></p>
+        </article>}
+        <ExpressIntake language={language} context={captureContext} onChangeContext={setCaptureContext} onOpenWizard={() => navigate('intake')} />
+        <LazyErrorBoundary language={language} onHome={() => {dispatch({type:'discard-capture'});setCaptureSample(null);setPendingSample(null);setExternalBridge(null);navigate('home')}} resetKey={captureKey}><Suspense fallback={<p role="status">{copy.loadingCapture}</p>}>
+          <Capture key={captureKey} format={intake.format} initialDocument={captureSample?.file} initialClinicalContext={Object.keys(captureContext).length?captureContext:captureSample?.clinicalContext} language={language} onDigitalCase={viewerCase=>{setExternalBridge(null);setCaptureSample(null);openCase({...viewerCase,clinicalContext:{...captureContext,...viewerCase.clinicalContext}});}} onConfirm={result => {const reference=captureSample?.reference ?? (externalBridge ? { provider: 'ECG Wave-Maven' as const, caseId: externalBridge.caseId, diagnosis: externalBridge.diagnosis, attribution: externalBridge.attribution, sourceUrl: externalBridge.launchUrl, context: externalBridge.context } : undefined);openCase({ ...result,id:reference?`wave-maven-${reference.caseId}-session`:'private-session',clinicalContext:Object.keys(captureContext).length?captureContext:result.clinicalContext,...(reference?{educationalReference:reference,title:reference.context,sourceUrl:reference.sourceUrl,attribution:{es:reference.attribution,en:reference.attribution}}:{})});setCaptureSample(null);setExternalBridge(null);}} onExit={() => {dispatch({type:'discard-capture'});setCaptureSample(null);setPendingSample(null);setExternalBridge(null);navigate('home')}}/>
+        </Suspense></LazyErrorBoundary>
+      </div>}
+      {page === 'library' && <Library select={openCase} onWaveAnalyze={sample => openExpressCapture({ sample, forceNew: true })} onWaveExternalBridge={entry => { window.open(entry.launchUrl, '_blank', 'noopener,noreferrer'); openExpressCapture({ bridge: entry, forceNew: true }); }} onHome={() => navigate('home')}/>}
       {page === 'viewer' && item && <>
         {item.origin === 'research' && <button className="button button--subtle discard" onClick={discardCase}><Icon name="close"/> {language==='es'?'Descartar caso':'Discard case'}</button>}
-        <Viewer key={generation + item.id} item={item} snapshot={viewerSnapshot.current?.key===`${generation}:${item.id}`?viewerSnapshot.current.state:undefined} onSnapshot={value=>{viewerSnapshot.current={key:`${generation}:${item.id}`,state:value}}} intake={caseIntake} openLibrary={() => navigate('library')}/>
+        <Viewer key={generation + item.id} item={item} quizMode={viewerMeta?.quizMode} studyMeta={viewerMeta?.studyMeta} snapshot={viewerSnapshot.current?.key===`${generation}:${item.id}`?viewerSnapshot.current.state:undefined} onSnapshot={value=>{viewerSnapshot.current={key:`${generation}:${item.id}`,state:value}}} intake={caseIntake} openLibrary={() => navigate('library')} onHome={() => navigate('home')}/>
       </>}
-      {page === 'sources' && <Sources/>}
+      {page === 'sources' && <Sources onHome={() => navigate('home')}/>}
     </main>
     <footer className="site-footer"><BrandLogo/><button type="button" onClick={() => navigate('sources')}>{copy.sources}</button></footer>
+    <nav className="mobile-bottom-nav" aria-label={copy.navigation}>
+      <button type="button" aria-current={page === 'home' ? 'page' : undefined} onClick={() => navigate('home')}>
+        <Icon name="heart"/><span>{language === 'es' ? 'Inicio' : 'Home'}</span>
+      </button>
+      <button type="button" aria-current={page === 'capture' || page === 'intake' ? 'page' : undefined} onClick={() => openExpressCapture()}>
+        <Icon name="pulse"/><span>{language === 'es' ? 'Subir ECG' : 'Upload ECG'}</span>
+      </button>
+      <button type="button" aria-current={page === 'library' ? 'page' : undefined} onClick={() => navigate('library')}>
+        <Icon name="grid"/><span>{language === 'es' ? 'Casos' : 'Cases'}</span>
+      </button>
+      {item && <button type="button" aria-current={page === 'viewer' ? 'page' : undefined} onClick={() => navigate('viewer')}>
+        <Icon name="wave"/><span>{language === 'es' ? 'Visor' : 'Viewer'}</span>
+      </button>}
+    </nav>
   </TermsEnabled.Provider></LanguageContext.Provider>
 }
 

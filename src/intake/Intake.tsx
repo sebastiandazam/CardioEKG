@@ -19,7 +19,7 @@ export interface IntakeAnswers {
   warningAcknowledged: boolean
   indication: Indication
   setting: Setting
-  format: 'twelve'
+  format: 'twelve' | 'partial'
 }
 
 const es = {
@@ -48,10 +48,11 @@ const es = {
   setting: '¿Dónde se obtuvo el ECG?',
   settings: { outpatient: 'Consulta o control ambulatorio', hospital: 'Urgencias u hospitalización', unknown: 'Otro entorno o entorno desconocido' },
   traceTitle: 'Comprueba las imágenes',
-  traceIntro: 'Puedes subir la hoja completa como imagen o PDF, o una imagen por derivación del mismo registro. Una tira larga de II ayuda a revisar el ritmo.',
+  traceIntro: 'Puedes subir la hoja completa de 12 derivaciones como imagen o PDF, derivaciones individuales o una tira de ritmo (modo parcial).',
   format: '¿Qué registro tienes disponible?',
   formats: { twelve: 'ECG de 12 derivaciones', partial: 'Tira de ritmo o ECG incompleto', unknown: 'No conozco el formato' },
-  formatBlock: 'Completa las 12 derivaciones antes de cargar las imágenes. Las etiquetas del trazado deben indicar I, II, III, aVR, aVL, aVF y V1 a V6.',
+  formatBlock: 'Elige si corresponde a 12 derivaciones o a una tira de ritmo / ECG incompleto para continuar.',
+  partialNotice: 'Modo parcial (tira de ritmo / derivaciones incompletas): se podrán medir frecuencia e intervalos en las derivaciones cargadas, pero el eje frontal y las reglas de isquemia o criterios que requieren 12 derivaciones quedarán no evaluables.',
   privacyHeading: 'Protege los datos del trazado',
   clinicalPrivacy: 'Confirmo que tengo autorización para revisar este ECG y que las imágenes carecen de identificadores.',
   privacyHint: 'Conserva las etiquetas y la calibración. Oculta el nombre, el documento, la fecha de nacimiento y otros datos identificativos.',
@@ -85,10 +86,11 @@ const copyByLanguage: Record<Language, typeof es> = {
     setting: 'Where was the ECG recorded?',
     settings: { outpatient: 'Clinic or outpatient setting', hospital: 'Emergency department or inpatient setting', unknown: 'Another setting or setting unknown' },
     traceTitle: 'Check the images',
-    traceIntro: 'Upload the full sheet as an image or PDF, or one image per lead from the same recording. A long lead II strip helps with rhythm review.',
+    traceIntro: 'Upload the full 12-lead sheet as an image or PDF, individual leads, or a rhythm strip / partial ECG.',
     format: 'Which tracing do you have?',
     formats: { twelve: '12-lead ECG', partial: 'Rhythm strip or incomplete ECG', unknown: 'Format unknown' },
-    formatBlock: 'Gather all 12 leads before adding images. Look for the labels I, II, III, aVR, aVL, aVF and V1 to V6.',
+    formatBlock: 'Select whether the tracing is a 12-lead ECG or a rhythm strip / incomplete ECG to continue.',
+    partialNotice: 'Partial mode (rhythm strip / incomplete leads): heart rate and available intervals can be measured, while frontal axis and territorial 12-lead criteria remain unevaluable.',
     privacyHeading: 'Protect the information on the tracing',
     clinicalPrivacy: 'I confirm that I am authorized to review this ECG and that the images contain no identifiers.',
     privacyHint: 'Keep the lead labels and calibration visible. Cover names, IDs, birth dates and other identifying information.',
@@ -141,14 +143,15 @@ export function Intake({ language, onBack, onComplete }: {
     if (paused) warning.current?.focus()
   }, [paused, safety])
 
+  const formatAccepted = format === 'twelve' || format === 'partial'
   const ready = canContinueSafety(safety, warningAcknowledged) && age === 'adult'
-    && (step === 0 || !!(indication && setting && (step === 1 || (format === 'twelve' && consent))))
+    && (step === 0 || !!(indication && setting && (step === 1 || (formatAccepted && consent))))
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!ready) return
     if (step < 2) setStep(step + 1)
-    else if (age === 'adult' && indication && setting && format === 'twelve' && consent) {
+    else if (age === 'adult' && indication && setting && formatAccepted && consent) {
       onComplete({ age, indication, setting, format, safety: safety!, warningAcknowledged: paused && warningAcknowledged })
     }
   }
@@ -192,8 +195,9 @@ export function Intake({ language, onBack, onComplete }: {
       {step === 2 && <>
         <FormatExamples language={language} onChoose={setFormat}/>
         <Choices legend={copy.format} options={copy.formats} value={format} onChange={setFormat}/>
-        {format && format !== 'twelve' && <p className="intake-note" role="status">{copy.formatBlock}</p>}
-        {format === 'twelve' && <div className="intake-privacy">
+        {format === 'unknown' && <p className="intake-note" role="status">{copy.formatBlock}</p>}
+        {format === 'partial' && <p className="intake-note" role="status">{copy.partialNotice}</p>}
+        {formatAccepted && <div className="intake-privacy">
           <h2>{copy.privacyHeading}</h2>
           <p>{copy.privacyHint}</p>
           <label className="intake-option"><input type="checkbox" checked={consent} onChange={event => setConsent(event.currentTarget.checked)}/><span>{copy.clinicalPrivacy}</span></label>

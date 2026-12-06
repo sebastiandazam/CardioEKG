@@ -1,6 +1,7 @@
 import {PreexcitationPanel} from '../ecg/PreexcitationPanel';
 import {usePythonAnalysis} from '../ecg/usePythonAnalysis';
-import {emptyPythonEstimate} from '../ecg/pythonState';
+import {analyzeWithPython} from '../ecg/pythonAnalysis';
+import {emptyPythonEstimate, pythonAxisEligible} from '../ecg/pythonState';
 import {PythonStatus} from '../ecg/PythonStatus';
 import {ClinicalDisclaimer} from '../ClinicalDisclaimer';
 import {ClinicalContextForm} from '../ecg/ClinicalContextForm';
@@ -9,7 +10,7 @@ import {firstReviewLead,reviewLeadOrder} from './reviewOrder';
 import {assessComparability} from '../ecg/provenance';
 import {analyzeCase} from '../ecg/analyze';
 import {AnalysisPanel} from '../ecg/AnalysisPanel';
-import type {CaptureProvenance} from '../cases';
+import type {CaptureProvenance, ViewerCase} from '../cases';
 import {measurementReason,withManualMeasurements} from '../ecg/estimate';
 import type {MeasurementReasons} from '../ecg/estimate';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -91,11 +92,22 @@ function Calipers({
   };
   const [kind, setKind] = useState<MarkKind>('pr');
   const [point, setPoint] = useState<'start' | 'end'>('start');
-  const defaultLead: CaptureLead = kind === 'axisI' ? 'I' : kind === 'axisAvf' ? 'aVF' : 'II';
-  const current = marks[kind] ?? { lead: defaultLead, start: null, end: null };
+  const availableLeads = sequence.filter((lead) => !!photos[lead]);
+  if (!availableLeads.length) return null;
+  const preferredLead: CaptureLead =
+    kind === 'axisI'
+      ? 'I'
+      : kind === 'axisAvf'
+        ? 'aVF'
+        : (photos.II ? 'II' : photos['II-long'] ? 'II-long' : availableLeads[0]);
+  const saved = marks[kind];
+  const activeLead: CaptureLead = saved && photos[saved.lead] ? saved.lead : (photos[preferredLead] ? preferredLead : availableLeads[0]);
+  const current = saved && saved.lead === activeLead ? saved : { lead: activeLead, start: null, end: null };
   const photo = photos[current.lead];
   if (!photo) return null;
   const endOfTrace = Math.floor(photo.result.seconds * 1000);
+  const defaultMarkValue = (edge: 'start' | 'end') =>
+    edge === 'start' ? Math.round(endOfTrace * 0.35) : Math.min(endOfTrace, (current.start ?? Math.round(endOfTrace * 0.35)) + 160);
   const hasIssue = current.start !== null && current.end !== null && !validWindow(current, photos);
   const marker = (mark: number | null) => mark !== null && mark <= endOfTrace && mark >= 0
     ? `${(mark / endOfTrace) * 100}%`
@@ -109,7 +121,15 @@ function Calipers({
           setKind(event.target.value as MarkKind);
           setPoint('start');
         }}>
-          {Object.entries(tools).map(([value, tool]) => <option value={value} key={value}>{tool.name}</option>)}
+          {Object.entries(tools).map(([value, tool]) => (
+            <option
+              value={value}
+              key={value}
+              disabled={(value === 'axisI' && !photos.I) || (value === 'axisAvf' && !photos.aVF)}
+            >
+              {tool.name}
+            </option>
+          ))}
         </select>
       </label>
       <label>{copy.lead}
@@ -117,7 +137,7 @@ function Calipers({
           setMarks({ ...marks, [kind]: { lead: event.target.value as CaptureLead, start: null, end: null } });
           setPoint('start');
         }}>
-          {sequence.filter((lead) => photos[lead]).map((lead) =>
+          {availableLeads.map((lead) =>
             <option key={lead} value={lead}>{leadName(lead, language)}</option>)}
         </select>
       </label>
@@ -129,14 +149,26 @@ function Calipers({
         return position && <span aria-hidden="true" key={edge} className={`ecg-r-mark is-${edge}`}
           style={{ left: position }} />;
       })}
-      <button type="button" tabIndex={-1} className="ecg-r-caliper-surface"
-        aria-label={point === 'start' ? copy.markStart : copy.markEnd}
+      <button type="button" className="ecg-r-caliper-surface"
+        aria-label={`${point === 'start' ? copy.markStart : copy.markEnd} (${language === 'es' ? 'Enter/Espacio para marcar, ←/→ ±4 ms, Shift ±20 ms' : 'Enter/Space to place, ←/→ ±4 ms, Shift ±20 ms'})`}
         onClick={(event) => {
-          if (event.detail === 0) return;
-          const rect = event.currentTarget.getBoundingClientRect();
-          const value = Math.round((event.clientX - rect.left) / rect.width * endOfTrace);
+          let value: number;
+          if (event.detail === 0) {
+            value = current[point] ?? defaultMarkValue(point);
+          } else {
+            const rect = event.currentTarget.getBoundingClientRect();
+            value = Math.round((event.clientX - rect.left) / rect.width * endOfTrace);
+          }
           setMarks({ ...marks, [kind]: { ...current, [point]: Math.max(0, Math.min(endOfTrace, value)) } });
           setPoint(point === 'start' ? 'end' : 'start');
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+          event.preventDefault();
+          const step = event.shiftKey ? 20 : 4;
+          const base = current[point] ?? defaultMarkValue(point);
+          const next = Math.max(0, Math.min(endOfTrace, base + (event.key === 'ArrowRight' ? step : -step)));
+          setMarks({ ...marks, [kind]: { ...current, [point]: next } });
         }} />
     </PhotoTrace>
     <div className="ecg-r-fields">
@@ -186,7 +218,7 @@ function Review({
 
   useEffect(() => () => controller.current?.abort(), []);
 
-  const reviewedTraces=useMemo(()=>{const traces:Partial<Record<Lead,Trace>>={};for(const name of leads)if(photos[name])traces[name]=plainTrace(photos[name]!);return traces;},[photos]);
+  const reviewedTraces=useMemo(()=>{const traces:Partial<Record<Lead,Trace>>={};for(const name of leads)if(photos[name])traces[name]=plainTrace(photos[name]!);if(!Object.keys(traces).length&&photos['II-long'])traces.II=plainTrace(photos['II-long']);return traces;},[photos]);
   const provenance=useMemo<CaptureProvenance>(()=>{
     const pair=[photos.I,photos.aVF];const commonRecording=!!sheet&&pair.every((p,index)=>p?.fingerprint===`${sheet.fingerprint}:${index===0?'I':'aVF'}`);
     const speed=pair[0]?.result.speed,gain=pair[0]?.result.gain;
@@ -198,11 +230,12 @@ function Review({
     return windows;
   },[marks,photos]);
   const rhythmTrace=useMemo(()=>photos['II-long']?plainTrace(photos['II-long']):undefined,[photos]);
-  const pythonState=usePythonAnalysis({traces:reviewedTraces,rhythmTrace,rhythmLead:'II',synchronized:false,captureProvenance:provenance,measurementWindows});
+  const reviewLeadDefault=(photos['II']||photos['II-long']?'II':firstReviewLead(photos)) as Lead;
+  const pythonState=usePythonAnalysis({traces:reviewedTraces,rhythmTrace,rhythmLead:reviewLeadDefault,synchronized:false,captureProvenance:provenance,measurementWindows});
   const automatic=useMemo(()=>{const result=structuredClone(pythonState.result?.estimate??emptyPythonEstimate());if(pythonState.result?.rhythmEstimate){result.measurements.rateBpm=pythonState.result.rhythmEstimate.measurements.rateBpm;result.reasons.rateBpm=pythonState.result.rhythmEstimate.reasons.rateBpm;}return result;},[pythonState.result]);
   const comparison=useMemo(()=>assessComparability(reviewedTraces,provenance,false,pythonState.result?.estimate.leadDetails??null),[reviewedTraces,provenance,pythonState.result]);
   const {measurements,origins:computedOrigins}=withManualMeasurements(automatic.measurements,pythonState.result?.manualMeasurements??{});
-  const previewAnalysis=useMemo(()=>analyzeCase({measurementEngine:'python',pythonAnalysis:pythonState.result,rhythmTrace,traces:reviewedTraces,measurements,origin:'research',findingOrigin:origin,pattern,synchronized:false,rhythmLead:'II',clinicalContext:context,measurementOrigins:computedOrigins,measurementWindows,captureProvenance:provenance,markersByLead:automatic.markersByLead,automaticMarkers:true}),[reviewedTraces,rhythmTrace,pythonState.result,origin,pattern,provenance,context,measurementWindows]);
+  const previewAnalysis=useMemo(()=>analyzeCase({measurementEngine:'python',pythonAnalysis:pythonState.result,rhythmTrace,traces:reviewedTraces,measurements,origin:'research',findingOrigin:origin,pattern,synchronized:false,rhythmLead:reviewLeadDefault,clinicalContext:context,measurementOrigins:computedOrigins,measurementWindows,captureProvenance:provenance,markersByLead:automatic.markersByLead,automaticMarkers:true}),[reviewedTraces,rhythmTrace,pythonState.result,origin,pattern,provenance,context,measurementWindows,reviewLeadDefault]);
   const fields: [keyof Measurements, string, string][] = [
     ['rateBpm', copy.rate, copy.bpm], ['prMs', 'PR', 'ms'], ['qrsMs', 'QRS', 'ms'],
     ['qtMs', 'QT', 'ms'], ['axisDeg', copy.axis, '°'],
@@ -245,7 +278,8 @@ function Review({
   function confirm() {
     if (working || pythonState.status!=='ready') return;
     const traces: ResearchCase['traces'] = {};
-    for (const item of leads) traces[item] = plainTrace(photos[item]!);
+    for (const item of leads) if (photos[item]) traces[item] = plainTrace(photos[item]!);
+    if (!Object.keys(traces).length && rhythmPhoto) traces.II = plainTrace(rhythmPhoto);
 
     const measurementOrigins=computedOrigins;
     const qrs = marks.qrs;
@@ -257,7 +291,7 @@ function Review({
     const measurementWindows:ResearchCase['measurementWindows']={};
     for(const [kind,key] of [['pr','prMs'],['qrs','qrsMs'],['qt','qtMs'],['axisI','axisDeg'],['axisAvf','axisDeg']] as const){const w=marks[kind];if(w&&validWindow(w,photos)){const lead=w.lead==='II-long'?'II':w.lead;measurementWindows[key]=[...(measurementWindows[key]??[]),{lead,captureLead:w.lead,start:w.start!/1000,end:w.end!/1000}];}}
     onConfirm({
-      measurementEngine:'python',pythonAnalysis:pythonState.result,measurementImage:sheet?.file,algorithmFindings:origin==='algorithm'?algorithmFindings:undefined,rhythmTrace:rhythmPhoto?plainTrace(rhythmPhoto):undefined,clinicalContext:context,measurementWindows,pattern, measurements, traces,captureProvenance:provenance, findingOrigin: origin, rhythmLead: 'II',
+      measurementEngine:'python',pythonAnalysis:pythonState.result,measurementImage:sheet?.file,algorithmFindings:origin==='algorithm'?algorithmFindings:undefined,rhythmTrace:rhythmPhoto?plainTrace(rhythmPhoto):undefined,clinicalContext:context,measurementWindows,pattern, measurements, traces,captureProvenance:provenance, findingOrigin: origin, rhythmLead: photos['II'] || rhythmPhoto ? 'II' : null,
       origin: 'research', synchronized: false, measurementOrigins,measurementReasons:automatic.reasons,automaticMarkers:true,
       markersByLead, segmentLabel: rhythmPhoto ? copy.longStrip : copy.shortStrip,
       rhythmStrip: rhythmPhoto ? 'long' : 'short',
@@ -331,62 +365,180 @@ function Review({
 }
 
 export function ResearchCapture({
-  onConfirm, onExit, approvedModel, initialDocument,initialClinicalContext,language = 'es',
+  onConfirm, onDigitalCase, onExit, approvedModel, initialDocument, initialClinicalContext, language = 'es', format = 'twelve',
 }: {
   onConfirm: (result: ResearchCase) => void;
+  onDigitalCase?: (viewerCase: ViewerCase) => void;
   onExit: () => void;
-  initialDocument?:File;initialClinicalContext?:ClinicalContext;
+  initialDocument?: File; initialClinicalContext?: ClinicalContext;
   approvedModel?: ApprovedModel;
   language?: ResearchLanguage;
+  format?: 'twelve' | 'partial';
 }) {
+  const es = language === 'es';
   const copy = researchText[language];
   const [photos, setPhotos] = useState<Photos>({});
   const [sheet, setSheet] = useState<SheetSource | null>(null);
   const [active, setActive] = useState<CaptureLead>('I');
   const [reviewing, setReviewing] = useState(false);
-  const [batch,setBatch]=useState<{running:boolean;done:number;total:number;failures:Partial<Record<CaptureLead,BatchFailure>>}|null>(null);
-  const [calibrationOpen,setCalibrationOpen]=useState(false);
-  const [calibrationResume,setCalibrationResume]=useState(false);
-  const [repair,setRepair]=useState<CaptureLead|null>(null);
-  const repairPanel=useRef<HTMLDivElement>(null);
-  useEffect(()=>{if(repair){repairPanel.current?.focus({preventScroll:true});repairPanel.current?.scrollIntoView({block:'start'});}},[repair]);
-  const batchController=useRef<AbortController|null>(null);
-  useEffect(()=>()=>batchController.current?.abort(),[]);
+  const [openingDirect, setOpeningDirect] = useState(false);
+  const [batch, setBatch] = useState<{ running: boolean; done: number; total: number; failures: Partial<Record<CaptureLead, BatchFailure>> } | null>(null);
+  const [calibrationOpen, setCalibrationOpen] = useState(false);
+  const [calibrationResume, setCalibrationResume] = useState(false);
+  const [repair, setRepair] = useState<CaptureLead | null>(null);
+  const repairPanel = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (repair) { repairPanel.current?.focus({ preventScroll: true }); repairPanel.current?.scrollIntoView({ block: 'start' }); } }, [repair]);
+  const batchController = useRef<AbortController | null>(null);
+  const directController = useRef<AbortController | null>(null);
+  useEffect(() => () => { batchController.current?.abort(); directController.current?.abort(); }, []);
   const completed = leads.filter((lead) => photos[lead]).length;
+  const readyCount = completed + (photos['II-long'] ? 1 : 0);
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     if (reviewing) heading.current?.focus();
   }, [reviewing]);
 
-  async function startBatch(source:SheetSource) {
+  async function openInCardioScope() {
+    if (openingDirect || readyCount < 1 || batch?.running || calibrationOpen || sheet?.stage === 'regions') return;
+    directController.current?.abort();
+    const control = new AbortController();
+    directController.current = control;
+    setOpeningDirect(true);
+    try {
+      const traces: ResearchCase['traces'] = {};
+      for (const item of leads) if (photos[item]) traces[item] = plainTrace(photos[item]!);
+      const rhythmPhoto = photos['II-long'];
+      if (!Object.keys(traces).length && rhythmPhoto) traces.II = plainTrace(rhythmPhoto);
+      const rhythmTrace = rhythmPhoto ? plainTrace(rhythmPhoto) : undefined;
+      const pair = [photos.I, photos.aVF];
+      const commonRecording = !!sheet && pair.every((p, index) => p?.fingerprint === `${sheet.fingerprint}:${index === 0 ? 'I' : 'aVF'}`);
+      const speed = pair[0]?.result.speed, gain = pair[0]?.result.gain;
+      const provenance: CaptureProvenance = {
+        commonRecording,
+        commonCalibration: pair.every(p => !!p && p.result.speed === speed && p.result.gain === gain),
+        speed,
+        gain,
+        layout: sheet?.layout ?? 'individual',
+        timing: commonRecording ? 'sequential' : 'unknown',
+        userConfirmedComparable: commonRecording,
+      };
+      const reviewLeadDefault = (photos['II'] || rhythmPhoto ? 'II' : firstReviewLead(photos)) as Lead;
+      const pythonResult = await analyzeWithPython(traces, rhythmTrace, {
+        rhythmLead: reviewLeadDefault,
+        axisComparable: pythonAxisEligible(traces, provenance, false),
+        simultaneous: false,
+        signal: control.signal,
+      });
+      if (control.signal.aborted) return;
+      const automatic = structuredClone(pythonResult.estimate ?? emptyPythonEstimate());
+      if (pythonResult.rhythmEstimate) {
+        automatic.measurements.rateBpm = pythonResult.rhythmEstimate.measurements.rateBpm;
+        automatic.reasons.rateBpm = pythonResult.rhythmEstimate.reasons.rateBpm;
+      }
+      const { measurements, origins: computedOrigins } = withManualMeasurements(automatic.measurements, pythonResult.manualMeasurements ?? {});
+      setPhotos({});
+      onConfirm({
+        measurementEngine: 'python',
+        pythonAnalysis: pythonResult,
+        measurementImage: sheet?.file,
+        rhythmTrace,
+        clinicalContext: initialClinicalContext,
+        measurementWindows: {},
+        pattern: 'indeterminate',
+        measurements,
+        traces,
+        captureProvenance: provenance,
+        findingOrigin: 'manual',
+        rhythmLead: photos['II'] || rhythmPhoto ? 'II' : null,
+        origin: 'research',
+        synchronized: false,
+        measurementOrigins: computedOrigins,
+        measurementReasons: automatic.reasons,
+        automaticMarkers: true,
+        markersByLead: automatic.markersByLead,
+        segmentLabel: rhythmPhoto ? copy.longStrip : copy.shortStrip,
+        rhythmStrip: rhythmPhoto ? 'long' : 'short',
+      });
+    } catch {
+      if (!control.signal.aborted) setReviewing(true);
+    } finally {
+      if (directController.current === control) setOpeningDirect(false);
+    }
+  }
+
+  function handleDigitalCase(viewerCase: ViewerCase) {
     batchController.current?.abort();
-    const control=new AbortController();batchController.current=control;
-    const selected:CaptureLead[]=source.includeLong?[...leads,'II-long']:[...leads];
-    const crops=Object.fromEntries(selected.map(lead=>[lead,source.crops[lead]]));
-    const retained:Photos={};
-    for(const lead of selected) {
-      const photo=photos[lead];
-      if(photo&&JSON.stringify(photo.sourceCrop)===JSON.stringify(source.crops[lead])&&photo.result.speed===(source.calibrationByLead?.[lead]?.speed??source.speed)&&photo.result.gain===(source.calibrationByLead?.[lead]?.gain??source.gain))retained[lead]=photo;
+    directController.current?.abort();
+    setPhotos({});
+    if (onDigitalCase) {
+      onDigitalCase(viewerCase);
+      return;
     }
-    setPhotos(retained);setSheet({...source,stage:'capture'});setRepair(null);
-    setBatch({running:true,done:0,total:selected.length,failures:{}});
-    let automaticGrid=source.automaticGrid;
-    if(!source.gridReference&&!automaticGrid) {
-      try {const response=await runWorker({kind:'paper-grid',photo:source.file,paper:source.paper??{left:0,right:100,top:0,bottom:100}},control.signal);
-        if(control.signal.aborted)return;
-        if(response.kind==='paper-grid'&&response.reference){automaticGrid=response.reference;setSheet(previous=>previous?{...previous,automaticGrid}:previous);}
-      }catch{if(control.signal.aborted)return;}
+    const rhythmLead: 'II' | null = viewerCase.rhythmLead === 'II' ? 'II' : null;
+    const researchTraces: ResearchCase['traces'] = {};
+    for (const lead of leads) {
+      const trace = viewerCase.traces[lead];
+      if (trace) researchTraces[lead] = { ...trace, quality: trace.quality ?? 1 };
     }
-    const errors:Partial<Record<CaptureLead,BatchFailure>>={};
-    await reconstructSheet({file:source.file,fingerprint:source.fingerprint,crops,speed:source.speed,gain:source.gain,calibrationByLead:source.calibrationByLead,reference:source.gridReference,automaticReference:automaticGrid},retained,control.signal,runWorker,(result,done,total)=>{
-      if(control.signal.aborted)return;
-      if(result.status==='failed')errors[result.lead]=result.failure;
-      if(result.status==='ready')setPhotos(previous=>({...previous,[result.lead]:result.photo}));
-      else setPhotos(previous=>({...previous,[result.lead]:undefined}));
-      setBatch(previous=>({running:true,done,total,failures:result.status==='failed'?{...previous?.failures,[result.lead]:result.failure}:{...previous?.failures}}));
+    const researchRhythm = viewerCase.rhythmTrace
+      ? { ...viewerCase.rhythmTrace, quality: viewerCase.rhythmTrace.quality ?? 1 }
+      : undefined;
+    onConfirm({
+      pattern: (viewerCase.pattern === 'sinus' || viewerCase.pattern === 'af' || viewerCase.pattern === 'rbbb' || viewerCase.pattern === 'lbbb' || viewerCase.pattern === 'indeterminate')
+        ? viewerCase.pattern
+        : 'indeterminate',
+      clinicalContext: viewerCase.clinicalContext ?? initialClinicalContext,
+      captureProvenance: viewerCase.captureProvenance,
+      measurementEngine: viewerCase.measurementEngine,
+      pythonAnalysis: viewerCase.pythonAnalysis,
+      measurements: viewerCase.measurements,
+      traces: researchTraces,
+      rhythmLead,
+      origin: 'research',
+      findingOrigin: 'manual',
+      synchronized: false,
+      measurementOrigins: viewerCase.measurementOrigins ?? {},
+      measurementReasons: viewerCase.measurementReasons,
+      automaticMarkers: viewerCase.automaticMarkers,
+      segmentLabel: viewerCase.rhythmStrip === 'long' ? copy.longStrip : copy.shortStrip,
+      rhythmTrace: researchRhythm,
+      rhythmStrip: viewerCase.rhythmStrip,
+      markersByLead: viewerCase.markersByLead,
     });
-    if(!control.signal.aborted){setBatch(previous=>previous?{...previous,running:false}:null);const first=selected.find(lead=>errors[lead]&&!isScaleProblem(errors[lead]!.code));if(first){setActive(first);setRepair(first);}}
+  }
+
+  async function startBatch(source: SheetSource) {
+    batchController.current?.abort();
+    const control = new AbortController(); batchController.current = control;
+    const allTarget: CaptureLead[] = source.includeLong ? [...leads, 'II-long'] : [...leads];
+    const selected = allTarget.filter(lead => !source.disabledLeads?.[lead]);
+    if (!selected.length) return;
+    const crops = Object.fromEntries(selected.map(lead => [lead, source.crops[lead]]));
+    const retained: Photos = {};
+    for (const lead of selected) {
+      const photo = photos[lead];
+      if (photo && JSON.stringify(photo.sourceCrop) === JSON.stringify(source.crops[lead]) && photo.result.speed === (source.calibrationByLead?.[lead]?.speed ?? source.speed) && photo.result.gain === (source.calibrationByLead?.[lead]?.gain ?? source.gain)) retained[lead] = photo;
+    }
+    setPhotos(retained); setSheet({ ...source, stage: 'capture' }); setRepair(null);
+    setBatch({ running: true, done: 0, total: selected.length, failures: {} });
+    let automaticGrid = source.automaticGrid;
+    if (!source.gridReference && !automaticGrid) {
+      try {
+        const response = await runWorker({ kind: 'paper-grid', photo: source.file, paper: source.paper ?? { left: 0, right: 100, top: 0, bottom: 100 } }, control.signal);
+        if (control.signal.aborted) return;
+        if (response.kind === 'paper-grid' && response.reference) { automaticGrid = response.reference; setSheet(previous => previous ? { ...previous, automaticGrid } : previous); }
+      } catch { if (control.signal.aborted) return; }
+    }
+    const errors: Partial<Record<CaptureLead, BatchFailure>> = {};
+    await reconstructSheet({ file: source.file, fingerprint: source.fingerprint, crops, speed: source.speed, gain: source.gain, calibrationByLead: source.calibrationByLead, reference: source.gridReference, automaticReference: automaticGrid }, retained, control.signal, runWorker, (result, done, total) => {
+      if (control.signal.aborted) return;
+      if (result.status === 'failed') errors[result.lead] = result.failure;
+      if (result.status === 'ready') setPhotos(previous => ({ ...previous, [result.lead]: result.photo }));
+      else setPhotos(previous => ({ ...previous, [result.lead]: undefined }));
+      setBatch(previous => ({ running: true, done, total, failures: result.status === 'failed' ? { ...previous?.failures, [result.lead]: result.failure } : { ...previous?.failures } }));
+    });
+    if (!control.signal.aborted) { setBatch(previous => previous ? { ...previous, running: false } : null); const first = selected.find(lead => errors[lead] && !isScaleProblem(errors[lead]!.code)); if (first) { setActive(first); setRepair(first); } }
   }
 
   function accept(photo: AcceptedPhoto) {
@@ -430,48 +582,62 @@ export function ResearchCapture({
       }} />
       : <>
         <section className="ecg-r-progress" aria-label={copy.captureProgress}>
-          <div aria-live="polite"><strong>{language === 'es' ? `${completed} de 12 derivaciones` : `${completed} of 12 leads`}</strong><span>{photos['II-long'] ? copy.readyStrip : copy.optionalStrip}</span></div>
-          <progress max={12} value={completed} aria-label={copy.acceptedLeads} />
+          <div aria-live="polite"><strong>{format === 'partial' ? (language === 'es' ? `${completed} de 12 derivaciones · modo parcial` : `${completed} of 12 leads · partial mode`) : (language === 'es' ? `${completed} de 12 derivaciones` : `${completed} of 12 leads`)}</strong><span>{photos['II-long'] ? copy.readyStrip : copy.optionalStrip}</span></div>
+          <progress max={format === 'partial' ? 1 : 12} value={format === 'partial' ? Math.min(1, completed + (photos['II-long'] ? 1 : 0)) : completed} aria-label={copy.acceptedLeads} />
         </section>
-        {!batch?.running && <SheetInput initialDocument={initialDocument} language={language} source={sheet} onChange={next => {
-          batchController.current?.abort();setRepair(null);
-          if (!next || next.fingerprint !== sheet?.fingerprint) { setPhotos({});setBatch(null);setActive('I');setCalibrationOpen(false);setCalibrationResume(false); }
+        {!batch?.running && <SheetInput initialDocument={initialDocument} language={language} source={sheet} onDigitalCase={handleDigitalCase} onChange={next => {
+          batchController.current?.abort(); setRepair(null);
+          if (!next || next.fingerprint !== sheet?.fingerprint) { setPhotos({}); setBatch(null); setActive('I'); setCalibrationOpen(false); setCalibrationResume(false); }
           setSheet(next);
           if (next && sheet && next.fingerprint === sheet.fingerprint) setPhotos(previous => {
             const updated = { ...previous };
-            if(!next.includeLong)delete updated['II-long'];
-            for (const lead of sequence) if (JSON.stringify(next.crops[lead]) !== JSON.stringify(sheet.crops[lead])) delete updated[lead];
+            if (!next.includeLong || next.disabledLeads?.['II-long']) delete updated['II-long'];
+            for (const lead of sequence) {
+              if (next.disabledLeads?.[lead] || JSON.stringify(next.crops[lead]) !== JSON.stringify(sheet.crops[lead])) delete updated[lead];
+            }
             return updated;
           });
         }} />}
-        {calibrationOpen&&sheet?<PaperCalibration key={sheet.fingerprint} source={sheet} language={language} onCancel={()=>setCalibrationOpen(false)} onSave={reference=>{const updated={...sheet,gridReference:reference};setCalibrationOpen(false);setSheet(updated);if(calibrationResume)void startBatch(updated);}}/>:sheet?.stage === 'regions' ? <SheetReview source={sheet} language={language} active={active} onSelect={setActive} onCalibrate={()=>{setCalibrationResume(false);setCalibrationOpen(true);}} onReconstruct={startBatch} onChange={next => {
+        {calibrationOpen && sheet ? <PaperCalibration key={sheet.fingerprint} source={sheet} language={language} onCancel={() => setCalibrationOpen(false)} onSave={reference => { const updated = { ...sheet, gridReference: reference }; setCalibrationOpen(false); setSheet(updated); if (calibrationResume) void startBatch(updated); }} /> : sheet?.stage === 'regions' ? <SheetReview source={sheet} language={language} active={active} onSelect={setActive} onCalibrate={() => { setCalibrationResume(false); setCalibrationOpen(true); }} onReconstruct={startBatch} onChange={next => {
           setSheet(next);
           setPhotos(previous => {
-            const updated={...previous};
-            if(!next.includeLong)delete updated['II-long'];
-            for (const lead of sequence) if (JSON.stringify(next.crops[lead]) !== JSON.stringify(sheet.crops[lead])) delete updated[lead];
+            const updated = { ...previous };
+            if (!next.includeLong || next.disabledLeads?.['II-long']) delete updated['II-long'];
+            for (const lead of sequence) {
+              if (next.disabledLeads?.[lead] || JSON.stringify(next.crops[lead]) !== JSON.stringify(sheet.crops[lead])) delete updated[lead];
+            }
             return updated;
           });
         }} /> : <>
-        {sheet && <button type="button" className="ecg-r-secondary" onClick={() => {batchController.current?.abort();setBatch(previous=>previous?{...previous,running:false}:null);setRepair(null);setSheet({...sheet,stage:'regions'});}}>{language==='es'?'Volver al mapa de derivaciones':'Back to lead map'}</button>}
-        {batch&&sheet ? <>
-          <BatchPreview photos={photos} failures={batch.failures} running={batch.running} done={batch.done} total={batch.total} includeLong={sheet.includeLong} language={language} onCalibrate={()=>{setRepair(null);setCalibrationResume(true);setCalibrationOpen(true);}} onEdit={lead=>{setActive(lead);setRepair(lead);}}/>
-          {sheet.includeLong&&batch.failures['II-long']&&!batch.running&&<button type="button" className="ecg-r-secondary" onClick={()=>{setSheet({...sheet,includeLong:false});setPhotos(previous=>({...previous,'II-long':undefined}));setBatch({...batch,failures:{...batch.failures,'II-long':undefined}});if(repair==='II-long')setRepair(null);}}>{language==='es'?'Omitir la tira larga opcional':'Omit optional long strip'}</button>}
+        {sheet && <button type="button" className="ecg-r-secondary" onClick={() => { batchController.current?.abort(); setBatch(previous => previous ? { ...previous, running: false } : null); setRepair(null); setSheet({ ...sheet, stage: 'regions' }); }}>{es ? 'Volver al mapa de derivaciones' : 'Back to lead map'}</button>}
+        {batch && sheet ? <>
+          <BatchPreview photos={photos} failures={batch.failures} running={batch.running} done={batch.done} total={batch.total} includeLong={sheet.includeLong && !sheet.disabledLeads?.['II-long']} language={language} onCalibrate={() => { setRepair(null); setCalibrationResume(true); setCalibrationOpen(true); }} onEdit={lead => { setActive(lead); setRepair(lead); }} />
+          {!batch.running && readyCount >= 1 && !calibrationOpen && <div className="ecg-r-actions">
+            <button type="button" className="ecg-r-primary" disabled={openingDirect} onClick={() => void openInCardioScope()}>
+              {openingDirect ? (es ? 'Abriendo Cardioscopio…' : 'Opening CardioScope…') : (es ? 'Abrir en Cardioscopio' : 'Open in CardioScope')}
+            </button>
+            <button type="button" className="ecg-r-secondary" disabled={openingDirect} onClick={() => setReviewing(true)}>
+              {es ? 'Revisar compases y detalles' : 'Review calipers and details'}
+            </button>
+          </div>}
+          {sheet.includeLong && !sheet.disabledLeads?.['II-long'] && batch.failures['II-long'] && !batch.running && <button type="button" className="ecg-r-secondary" onClick={() => { setSheet({ ...sheet, includeLong: false }); setPhotos(previous => ({ ...previous, 'II-long': undefined })); setBatch({ ...batch, failures: { ...batch.failures, 'II-long': undefined } }); if (repair === 'II-long') setRepair(null); }}>{es ? 'Omitir la tira larga opcional' : 'Omit optional long strip'}</button>}
         </> : <nav className="ecg-r-leads" aria-label={copy.leads}>
           {sequence.map((lead) => <button key={lead} type="button" aria-pressed={active === lead}
             aria-label={`${leadName(lead, language)}${photos[lead] ? `, ${copy.accepted}` : ''}`} onClick={() => setActive(lead)}>
             {leadName(lead, language)} {photos[lead] && <span aria-hidden="true">✓</span>}
           </button>)}
         </nav>}
-        {(!batch||repair)&&<div ref={repairPanel} tabIndex={-1} className="ecg-repair-panel">{batch?.failures[active]&&<p className="ecg-r-error" role="alert">{researchMessage(batch.failures[active]!.code,language)}</p>}<PhotoInput key={`${active}:${sheet?.revision ?? 0}`} sheet={sheet ? { file: sheet.file, fingerprint: sheet.fingerprint, crop: sheet.crops[active],speed:sheet.speed,gain:sheet.gain,reference:sheet.gridReference,automaticReference:sheet.automaticGrid } : undefined} language={language} initialDraft={batch?.failures[active]?.draft} lead={active} current={photos[active]}
+        {(!batch || repair) && <div ref={repairPanel} tabIndex={-1} className="ecg-repair-panel">{batch?.failures[active] && <p className="ecg-r-error" role="alert">{researchMessage(batch.failures[active]!.code, language)}</p>}<PhotoInput key={`${active}:${sheet?.revision ?? 0}`} sheet={sheet ? { file: sheet.file, fingerprint: sheet.fingerprint, crop: sheet.crops[active], speed: sheet.speed, gain: sheet.gain, reference: sheet.gridReference, automaticReference: sheet.automaticGrid } : undefined} language={language} initialDraft={batch?.failures[active]?.draft} lead={active} current={photos[active]}
           fingerprints={sequence.filter((item) => item !== active).flatMap((item) => photos[item]?.fingerprint ?? [])}
           onAccept={accept} onRemove={() => setPhotos({ ...photos, [active]: undefined })} /></div>}
-        {repair&&<button type="button" className="ecg-r-quiet" onClick={()=>setRepair(null)}>{language==='es'?'Volver a todos los trazados':'Back to all tracings'}</button>}
+        {repair && <button type="button" className="ecg-r-quiet" onClick={() => setRepair(null)}>{es ? 'Volver a todos los trazados' : 'Back to all tracings'}</button>}
         </>}
-        <div className="ecg-r-actions ecg-r-footer">
-          <button className="ecg-r-primary" type="button" disabled={sheet?.stage==='regions' || completed !== 12 || !!batch?.running || calibrationOpen || (!!sheet?.includeLong&&!photos['II-long'])}
-            onClick={() => setReviewing(true)}>{copy.review}</button>
-        </div>
+        {!(batch && sheet && !batch.running && readyCount >= 1) && <div className="ecg-r-actions ecg-r-footer">
+          <button className="ecg-r-primary" type="button" disabled={sheet?.stage === 'regions' || readyCount < 1 || !!batch?.running || calibrationOpen || openingDirect}
+            onClick={() => void openInCardioScope()}>{openingDirect ? (es ? 'Abriendo Cardioscopio…' : 'Opening CardioScope…') : (es ? 'Abrir en Cardioscopio' : 'Open in CardioScope')}</button>
+          <button className="ecg-r-secondary" type="button" disabled={sheet?.stage === 'regions' || readyCount < 1 || !!batch?.running || calibrationOpen || openingDirect}
+            onClick={() => setReviewing(true)}>{es ? 'Revisar compases y detalles' : 'Review calipers and details'}</button>
+        </div>}
       </>}
   </section>;
 }

@@ -82,20 +82,35 @@ export function readLeadLabels(tsv: string, width: number, height: number): Labe
       }
       if (!found) continue;
       const confidence = Math.max(0, Math.min(...found.parts.map(p => p.confidence)) - found.penalty);
-      // Roman numerals are easily hallucinated from vertical strokes, so they need high confidence.
-      // Other names are distinctive; low-confidence matches are still checked against band and column positions later.
-      if (confidence < (found.lead.startsWith('I') ? 65 : 25)) continue;
+      // Roman numerals are easily hallucinated from vertical strokes, so keep a lower floor (38)
+      // initially and confirm < 65 hits only when an unambiguous same-row peer sits on that horizontal band.
+      if (confidence < (found.lead.startsWith('I') ? 38 : 25)) continue;
       const left = Math.min(...found.parts.map(p => p.x)), top = Math.min(...found.parts.map(p => p.y));
       const right = Math.max(...found.parts.map(p => p.x + p.w)), bottom = Math.max(...found.parts.map(p => p.y + p.h));
       rawHits.push({ lead: found.lead, confidence, left: 100 * left / width, top: 100 * top / height, right: 100 * right / width, bottom: 100 * bottom / height });
       i += found.parts.length - 1;
     }
   }
+  const rowPeers: Partial<Record<Lead, readonly Lead[]>> = {
+    I: ['aVR', 'V1', 'V4'],
+    II: ['aVL', 'V2', 'V5'],
+    III: ['aVF', 'V3', 'V6'],
+  };
+  const confirmedHits = rawHits.filter(candidate => {
+    if (!candidate.lead.startsWith('I') || candidate.confidence >= 65) return true;
+    const peers = rowPeers[candidate.lead];
+    if (!peers) return false;
+    const cy = (candidate.top + candidate.bottom) / 2;
+    return rawHits.some(other =>
+      peers.includes(other.lead)
+      && Math.abs((other.top + other.bottom) / 2 - cy) <= 2.5
+    );
+  });
   // Spatial non-maximum suppression: preserve line order while dropping lower-confidence duplicates of the same lead within 3%.
-  return rawHits.filter((candidate, idx) => {
+  return confirmedHits.filter((candidate, idx) => {
     const cx = (candidate.left + candidate.right) / 2;
     const cy = (candidate.top + candidate.bottom) / 2;
-    return !rawHits.some((other, otherIdx) =>
+    return !confirmedHits.some((other, otherIdx) =>
       otherIdx !== idx
       && other.lead === candidate.lead
       && Math.abs((other.left + other.right) / 2 - cx) < 3
@@ -109,16 +124,21 @@ export function readLeadLabels(tsv: string, width: number, height: number): Labe
  * Assign unique labels to nearby trace slots via minimum-cost bipartite matching;
  * retain explicit positional fallbacks for unmatched leads.
  */
-export function applyLeadLabels(base: SheetCrops, hits: LabelHit[]): { crops: SheetCrops; evidence: LabelEvidence } {
+export function applyLeadLabels(
+  base: SheetCrops,
+  hits: LabelHit[],
+  options?: { polarity?: 'above' | 'below'; rhythmCandidates?: Partial<Record<Lead, Crop>> },
+): { crops: SheetCrops; evidence: LabelEvidence } {
   const slots = [...leads, 'II-long' as const];
+  const maxYDistance = options?.polarity === 'below' ? 1.05 : .85;
   type Edge = { slot: CaptureLead; target: CaptureLead; hit: LabelHit; cost: number };
   const edges: Edge[] = hits.flatMap(hit => slots.flatMap(slot => {
-    const box = base[slot];
+    const box = slot === 'II-long' && options?.rhythmCandidates?.II ? options.rhythmCandidates.II : base[slot];
     const width = Math.max(1e-3, box.right - box.left), height = Math.max(1e-3, box.bottom - box.top);
     const xDistance = Math.abs(hit.left - box.left) / width;
     const yDistance = Math.abs((hit.top + hit.bottom) / 2 - (box.top + box.bottom) / 2) / height;
     // A rhythm strip may only receive II. Do not confuse its repeated label with short II.
-    if ((slot === 'II-long' && hit.lead !== 'II') || xDistance > .3 || yDistance > .85) return [];
+    if ((slot === 'II-long' && hit.lead !== 'II') || xDistance > .3 || yDistance > maxYDistance) return [];
     const target: CaptureLead = slot === 'II-long' ? 'II-long' : hit.lead;
     return [{ slot, target, hit, cost: xDistance + yDistance * .65 - hit.confidence / 1000 }];
   })).sort((a, b) => a.cost - b.cost);

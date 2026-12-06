@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildFeatures, evaluate, evaluateExpression, evaluateEntity, presumptiveDiagnosis, validateKnowledgeBase } from './engine.ts';
+import { HEURISTIC, buildFeatures, evaluate, evaluateExpression, evaluateEntity, presumptiveDiagnosis, validateKnowledgeBase } from './engine.ts';
 
 const L = t => ({ es: t, en: t });
 const lead = (name, values) => Object.fromEntries(Object.entries(values).map(([k, v]) => [`lead.${name}.${k}`, v]));
@@ -126,3 +126,29 @@ test('an emergent measured pattern precedes a routine finding with many correlat
   assert.equal(result.primary.entity.id, 'emergent');
   assert.equal(result.concurrent[0].entity.id, 'routine');
 });
+
+test('weightTrace entries stay bilingual, uncalibrated, and sum exactly to entity weight', () => {
+  const mixed = entity({
+    criteria: [
+      { id: 'req', role: 'required', text: { es: 'Criterio requerido', en: 'Required criterion' }, predicate: { feature: 'a', op: '>=', value: 1 }, sensitivity: 0.5, specificity: 0.95 },
+      { id: 'sup', role: 'supporting', text: { es: 'Criterio de apoyo', en: 'Supporting criterion' }, predicate: { feature: 'b', op: '>=', value: 1 } },
+    ],
+    contextModifiers: [
+      { when: { context: 'symptoms', op: 'contains', value: 'syncope' }, effect: 'raise', text: { es: 'Síncope reportado', en: 'Reported syncope' } },
+    ],
+  });
+  const r = evaluateEntity(mixed, { a: 1, b: 0 }, { symptoms: ['syncope'] });
+  assert.equal(r.weightTrace.length, 3);
+  const expectedLogSum = Math.log10(10) + Math.log10(HEURISTIC.supportingAbsent) + Math.log10(HEURISTIC.contextRaise);
+  assert.ok(Math.abs(r.weight - expectedLogSum) < 1e-12);
+  let traceSum = 0;
+  for (const entry of r.weightTrace) {
+    assert.ok(Number.isFinite(entry.lr) && entry.lr > 0);
+    assert.ok(Math.abs(entry.log10Lr - Math.log10(entry.lr)) < 1e-12);
+    assert.ok(entry.text.es.length > 0 && entry.text.en.length > 0);
+    assert.ok(!entry.text.es.includes('%') && !entry.text.en.includes('%'));
+    traceSum += entry.log10Lr;
+  }
+  assert.ok(Math.abs(traceSum - r.weight) < 1e-9);
+});
+

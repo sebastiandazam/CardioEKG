@@ -71,12 +71,16 @@ export function buildReport(item:ViewerCase,analysis:CaseAnalysis,language:Langu
    sexAtBirth:{female:['Femenino','Female'],male:['Masculino','Male'],other:['Otro','Other'],unspecified:['No especificado','Unspecified']},
    symptoms:{'chest-pain':['Dolor torácico','Chest pain'],dyspnea:['Disnea','Dyspnea'],syncope:['Síncope','Syncope'],palpitations:['Palpitaciones','Palpitations'],none:['Sin síntomas señalados','No symptoms indicated']},
    onset:{now:['En este momento','Current'],hours:['Horas','Hours'],days:['Días','Days'],unknown:['Desconocido','Unknown']},
-   history:{cardiac:['Cardiopatía','Cardiac disease'],hypertension:['Hipertensión','Hypertension'],diabetes:['Diabetes','Diabetes'],'family-sudden-death':['Antecedente familiar de muerte súbita','Family history of sudden death'],none:['Sin antecedentes señalados','No history indicated']},
-   medications:{'qt-prolonging':['Fármacos que prolongan QT','QT-prolonging drugs'],'av-nodal':['Fármacos que enlentecen conducción AV','AV-nodal slowing drugs'],digoxin:['Digoxina','Digoxin'],other:['Otros','Other'],none:['Sin fármacos señalados','No medication indicated']},
+   history:{cardiac:['Cardiopatía','Cardiac disease'],'heart-failure':['Insuficiencia cardíaca','Heart failure'],'stroke-tia':['ACV / AIT previo','Prior stroke / TIA'],vascular:['Enfermedad vascular','Vascular disease'],hypertension:['Hipertensión','Hypertension'],diabetes:['Diabetes','Diabetes'],copd:['EPOC / neumopatía crónica','COPD / chronic lung disease'],'pulmonary-hypertension':['Hipertensión pulmonar','Pulmonary hypertension'],'renal-failure':['Enfermedad renal crónica','Chronic kidney disease'],'family-sudden-death':['Antecedente familiar de muerte súbita','Family history of sudden death'],none:['Sin antecedentes señalados','No history indicated']},
+   medications:{'qt-prolonging':['Fármacos que prolongan QT','QT-prolonging drugs'],'qt-prolonging-multi':['≥ 2 fármacos QT','≥ 2 QT drugs'],'av-nodal':['Fármacos que enlentecen conducción AV','AV-nodal slowing drugs'],digoxin:['Digoxina','Digoxin'],'loop-diuretic':['Diurético de asa','Loop diuretic'],'sodium-channel-blocker':['Bloqueador de canales Na⁺','Na⁺-channel blocker'],other:['Otros','Other'],none:['Sin fármacos señalados','No medication indicated']},
    electrolytes:{'known-abnormal':['Alteración conocida','Known abnormality'],normal:['Normales según el usuario','Normal according to user'],unknown:['Desconocidos','Unknown']},
+   potassium:{high:['Alto','High'],low:['Bajo','Low'],normal:['Normal','Normal']},
+   calcium:{high:['Alto','High'],low:['Bajo','Low'],normal:['Normal','Normal']},
+   temperature:{low:['Hipotermia','Hypothermia'],fever:['Fiebre','Fever'],normal:['Normal','Normal']},
+   acuteCondition:{ami:['Infarto agudo de miocardio','Acute myocardial infarction'],sepsis:['Sepsis','Sepsis'],none:['Sin cuadro agudo señalado','No acute condition indicated']},
    paced:{yes:['Sí','Yes'],no:['No','No'],unknown:['Desconocido','Unknown']},
   } as const;
-  const fieldNames={sexAtBirth:['Sexo al nacer','Sex at birth'],symptoms:['Síntomas','Symptoms'],onset:['Inicio','Onset'],history:['Antecedentes','History'],medications:['Medicamentos','Medication'],electrolytes:['Electrolitos','Electrolytes'],paced:['Marcapasos','Pacemaker']} as const;
+  const fieldNames={sexAtBirth:['Sexo al nacer','Sex at birth'],symptoms:['Síntomas','Symptoms'],onset:['Inicio','Onset'],history:['Antecedentes','History'],medications:['Medicamentos','Medication'],electrolytes:['Electrolitos','Electrolytes'],potassium:['Potasio','Potassium'],calcium:['Calcio','Calcium'],temperature:['Temperatura','Temperature'],acuteCondition:['Cuadro agudo','Acute condition'],paced:['Marcapasos','Pacemaker']} as const;
   for(const key of Object.keys(dictionaries) as (keyof typeof dictionaries)[]) {
    const value=context[key];if(value===undefined)continue;
    const dictionary=dictionaries[key] as Record<string,readonly [string,string]>,index=language==='es'?0:1;
@@ -90,19 +94,51 @@ export function buildReport(item:ViewerCase,analysis:CaseAnalysis,language:Langu
  }
  if(item.educationalReference){heading(language==='es'?'Diagnóstico de referencia de Wave-Maven':'Wave-Maven reference diagnosis');paragraph(item.educationalReference.diagnosis[language],{bold:true});paragraph(language==='es'?'Respuesta docente de la fuente; no es una predicción del algoritmo de CardioEKG.':'Source teaching answer; not a prediction from the CardioEKG algorithm.',{size:8.5});paragraph(item.educationalReference.attribution,{size:8});paragraph(item.educationalReference.sourceUrl,{size:8});}
  heading(l.impression);paragraph(languageText(analysis.impression,language),{size:11,bold:true});confidenceBlock(l.confidence,analysis.confidence);
+ if(analysis.clinicalReasoning){
+  const cr=analysis.clinicalReasoning,es=language==='es';
+  heading(es?'Razonamiento clínico-ECG integrado':'Integrated clinical-ECG reasoning');
+  paragraph(cr.concordanceLabel[language],{size:9.5,bold:true});
+  paragraph(`${es?'Resumen eléctrico objetivo':'Objective ECG summary'}: ${cr.objectiveEcgSummary[language]}`,{size:8.5});
+  for(const itemText of cr.integratedSynthesis)bullet(itemText[language]);
+  if(cr.contextImpactNote)paragraph(cr.contextImpactNote[language],{size:8.5,bold:true});
+  if(cr.actionableQuestions.length){
+   paragraph(es?'Preguntas clínicas en cama:':'Bedside clinical questions:',{size:8.5,bold:true});
+   for(const q of cr.actionableQuestions)bullet(q[language]);
+  }
+  if(cr.references.length)paragraph(`${es?'Guías de referencia':'Guideline frameworks'}: ${cr.references.join(' · ')}`,{size:8});
+ }
  if(analysis.presumptive){
-  // Presumptive diagnosis from the literature knowledge base, with criteria, next step and what could not be excluded.
+  // Presumptive diagnosis from the literature knowledge base, distinguishing competing vs coexisting hypotheses.
   const es=language==='es',p=analysis.presumptive;
-  heading(es?'Diagnóstico presuntivo (algoritmo basado en la literatura)':'Presumptive diagnosis (literature-based algorithm)');
+  heading(es?'Análisis multidiagnóstico basado en la literatura':'Literature-based multi-hypothesis assessment');
   paragraph(p.summary[language],{size:10,bold:true});
-  for(const e of [p.primary,...p.concurrent].filter((x):x is NonNullable<typeof x>=>!!x).slice(0,6)){
-   paragraph(`${e.name[language]} · ${es?'evidencia':'evidence'} ${({strong:es?'fuerte':'strong',moderate:es?'moderada':'moderate',weak:es?'débil':'weak'})[e.strength]}`,{size:9.5,bold:true});
-   for(const c of e.met.slice(0,4))bullet(c[language]);
+  if(p.resolutionRationale)paragraph(p.resolutionRationale[language],{size:8.5});
+  if(p.sharedFindings.length)paragraph(`${es?'Hallazgos compartidos':'Shared findings'}: ${p.sharedFindings.map(s=>s[language]).join('; ')}`,{size:8.5});
+  if(p.discriminatingMissingInputs.length)paragraph(`${es?'Datos faltantes clave para diferenciar':'Key missing data to differentiate'}: ${p.discriminatingMissingInputs.slice(0,3).map(m=>m.label[language]).join('; ')}`,{size:8.5});
+  const listed=[p.primary,...p.competing,...p.concurrent].filter((x):x is NonNullable<typeof x>=>!!x);
+  for(const e of listed.slice(0,8)){
+   const roleTag=p.competing.includes(e)?(es?' [En competencia]':' [Competing]'):p.concurrent.includes(e)?(es?' [Coexistente compatible]':' [Compatible coexisting]'):'';
+   paragraph(`${e.name[language]}${roleTag} · ${e.supportLabel[language]}`,{size:9.5,bold:true});
+   for(const c of e.supportingSpecific.slice(0,4))bullet(`${es?'Específico':'Specific'}: ${c[language]}`);
+   for(const c of e.supportingShared.slice(0,2))bullet(`${es?'Compartido':'Shared'}: ${c[language]}`);
+   for(const c of e.weakening.slice(0,2))bullet(`${es?'Debilita (ausente medido / confusor)':'Weakening (measured absent / confounder)'}: ${c[language]}`);
+   for(const c of e.unevaluated.slice(0,2))bullet(`${es?'No evaluado aún':'Not yet evaluated'}: ${c[language]}`);
    if(e.nextSteps)bullet(`${es?'Siguiente paso':'Next step'}: ${e.nextSteps[language]}`);
   }
-  if(p.differentials.length)paragraph(`${es?'Diferencial':'Differential'}: ${p.differentials.slice(0,5).map(e=>e.name[language]).join('; ')}`,{size:9});
+  const remDiff=p.differentials.filter(d=>!p.competing.some(c=>c.id===d.id));
+  if(remDiff.length)paragraph(`${es?'Otras posibilidades del diferencial':'Other differentials'}: ${remDiff.slice(0,5).map(e=>e.name[language]).join('; ')}`,{size:9});
   if(p.cannotExclude.length)paragraph(`${es?'No descartables con estos datos':'Not excludable with these data'}: ${p.cannotExclude.slice(0,6).map(e=>e.name[language]).join('; ')}`,{size:9});
   paragraph(es?'Fuerza de la evidencia relativa, no probabilidad calibrada. Base de conocimiento '+p.knowledgeVersion+'.':'Relative evidence strength, not a calibrated probability. Knowledge base '+p.knowledgeVersion+'.',{size:8});
+ }
+ if(analysis.screening){
+  const es=language==='es',s=analysis.screening;
+  heading(es?'Cribado clínico y escalas orientativas':'Clinical screening & provisional scales');
+  paragraph(`${s.triage.label[language]}: ${s.triage.rationale[language]}`,{size:9,bold:true});
+  for(const sc of s.scales.filter(x=>x.applicability==='indicated')){
+   const lbl=sc.riskLabel[language];
+   const scoreTag=sc.score!==null&&sc.maxScore!==null&&!lbl.includes(`${sc.score}/${sc.maxScore}`)?` (${sc.score}/${sc.maxScore})`:'';
+   bullet(`${sc.name[language]}${scoreTag}: ${lbl} (${sc.citation})`);
+  }
  }
  if(analysis.preexcitation){
   const p=analysis.preexcitation,es=language==='es';
@@ -113,9 +149,9 @@ export function buildReport(item:ViewerCase,analysis:CaseAnalysis,language:Langu
   for(const warning of p.limitations)bullet(warning);
  }
  if(analysis.systematic&&analysis.systematic.level!=='insufficient'){
-  // Systematic reading: every statement with its status, so the PDF shows what met criteria and what could not be evaluated.
+  // Systematic reading: every statement with its status, so the PDF shows what pattern was observed and what could not be evaluated.
   heading(language==='es'?'Lectura sistemática':'Systematic reading');
-  const statusName={meets:language==='es'?'cumple criterios':'meets criteria',suggests:language==='es'?'sugiere':'suggests',normal:'normal','not-evaluable':language==='es'?'no evaluable':'not evaluable',context:language==='es'?'contexto':'context'} as const;
+  const statusName={meets:language==='es'?'patrón observado':'observed pattern',suggests:language==='es'?'orientativo':'suggestive',normal:'normal','not-evaluable':language==='es'?'no evaluable':'not evaluable',context:language==='es'?'contexto':'context'} as const;
   for(const section of analysis.systematic.sections){paragraph(section.title[language],{size:9.5,bold:true});for(const statement of section.statements)bullet(`[${statusName[statement.status]}] ${statement.text[language]}`);}
  }
  if(analysis.differential.length){heading(l.differential);for(const value of analysis.differential)bullet(languageText(value,language));}

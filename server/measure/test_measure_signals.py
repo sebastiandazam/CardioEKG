@@ -183,6 +183,40 @@ class SignalMeasurementTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             measure_signals({'traces': {'II': {'mv': [0] * 500, 'seconds': 2}}})
 
+    def test_bogossian_qtc_uses_0485_times_full_qrs(self):
+        out = measure_signals({
+            'traces': self.traces,
+            'rhythmTrace': self.traces['II'],
+            'rhythmLead': 'II',
+            'measurementWindows': {
+                'qrsMs': [{'lead': 'II', 'start': 0.36, 'end': 0.52}],  # 160 ms wide QRS
+                'qtMs': [{'lead': 'II', 'start': 0.36, 'end': 0.84}],   # 480 ms QT
+            },
+        })
+        rate = (out['rhythmEstimate'] or out['estimate'])['measurements']['rateBpm']
+        rr_s = 60.0 / float(rate)
+        expected_bogossian = (480.0 - 0.485 * 160.0) / (rr_s ** (1 / 3))
+        self.assertIsNone(out['derived']['qtcFridericiaMs'])
+        self.assertIsNone(out['derived']['qtcBazettMs'])
+        self.assertAlmostEqual(out['derived']['qtcBogossianMs'], expected_bogossian, delta=1.5)
+
+    def test_flat_t_wave_with_qrs_returns_none_qt_and_warning_without_crashing(self):
+        flat_traces = {}
+        r_times = [0.6 + 0.8 * i for i in range(6)]
+        t_axis = np.arange(0, 5.0, 0.004)
+        for lead_name in ('I', 'II', 'V1', 'V2', 'V5', 'V6'):
+            y = np.zeros_like(t_axis)
+            for rt in r_times:
+                # Sharp R peak + P wave, completely flat T wave
+                y += 1.0 * np.exp(-0.5 * ((t_axis - rt) / 0.012) ** 2)
+                y -= 0.25 * np.exp(-0.5 * ((t_axis - (rt + 0.028)) / 0.010) ** 2)
+                y += 0.14 * np.exp(-0.5 * ((t_axis - (rt - 0.16)) / 0.018) ** 2)
+            flat_traces[lead_name] = {'mv': y.tolist(), 'seconds': 5}
+        result = measure_signals({'traces': flat_traces})
+        self.assertIsNotNone(result['estimate']['measurements']['rateBpm'])
+        self.assertIsNone(result['estimate']['measurements']['qtMs'])
+        self.assertTrue(any('Onda T plana' in w for w in result['quality']['warnings']))
+
 
 if __name__ == '__main__':
     unittest.main()

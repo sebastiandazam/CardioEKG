@@ -11,7 +11,19 @@ export class LocalMeasureClient{
   try{if(bitmap.width<40||bitmap.height<40)throw new Error('invalid-image');const scale=Math.min(1,1800/bitmap.width,2600/bitmap.height,Math.sqrt(3_000_000/(bitmap.width*bitmap.height)));const canvas=document.createElement('canvas');canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);const context=canvas.getContext('2d');if(!context)throw new Error('canvas');context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(bitmap,0,0,canvas.width,canvas.height);blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/png'));}finally{bitmap.close();}
   if(!blob||signal.aborted)throw new DOMException('Aborted','AbortError');
   const image=await blob.arrayBuffer();if(signal.aborted)throw new DOMException('Aborted','AbortError');
-  this.worker??=new Worker(new URL('./localMeasure.worker.ts',import.meta.url),{type:'module'});const worker=this.worker,id=++this.sequence;
+  if(!this.worker){
+   const script=import.meta.env?import.meta.env.VITE_EMBEDDED_MEASURE_WORKER:undefined;
+   const embeddedUrl=script?URL.createObjectURL(new Blob([script],{type:'text/javascript'})):null;
+   try{
+    this.worker=embeddedUrl
+     ?new Worker(embeddedUrl,{type:'module'})
+     :new Worker(new URL('./localMeasure.worker.ts',import.meta.url),{type:'module'});
+   }catch{
+    if(embeddedUrl)URL.revokeObjectURL(embeddedUrl);
+    throw new Error('runtime');
+   }
+  }
+  const worker=this.worker,id=++this.sequence;
   return new Promise((resolve,reject)=>{
    const clear=()=>{worker.removeEventListener('message',message);worker.removeEventListener('error',failed);signal.removeEventListener('abort',abort);clearTimeout(timeout);this.cancel=null;};
    const abort=()=>{clear();worker.terminate();this.worker=null;reject(new DOMException('Aborted','AbortError'));};

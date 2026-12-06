@@ -5,6 +5,12 @@ import { buildNotices } from './scripts/notices.mjs'
 import {cloudflare} from '@cloudflare/vite-plugin'
 
 export default defineConfig(({ mode }) => {
+  const remotePreview = process.env.CARDIOEKG_ALLOW_REMOTE_PREVIEW === '1'
+  const netConfig = {
+    host: remotePreview ? '::' : '127.0.0.1',
+    ...(remotePreview ? { allowedHosts: true } : {}),
+    strictPort: true,
+  }
   return {
     base: './',
     plugins: [cloudflare({viteEnvironment:{name:'server'}}),{
@@ -20,7 +26,7 @@ export default defineConfig(({ mode }) => {
       outDir: mode === 'research' ? 'dist-research' : 'dist',
       rollupOptions: { output: { manualChunks: id => id.includes('/src/data/') ? 'ecg-records' : undefined } },
     },
-    server: { host: '127.0.0.1', strictPort: true },
-    preview: { host: '127.0.0.1', strictPort: true },
+    server: netConfig,
+    preview: netConfig,
   }
 })

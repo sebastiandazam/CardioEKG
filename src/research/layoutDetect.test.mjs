@@ -1,28 +1,43 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { analyzeStructure, cropsFromStructure, inferLayout, placementFromCrops } from './layoutDetect.ts';
+import {
+  analyzeStructure,
+  bandIndexForLabel,
+  cropsFromStructure,
+  inferLabelPolarity,
+  inferLayout,
+  locateGridSquare,
+  placementFromCrops,
+  reconcileStructureWithLabels,
+  snapBoxToWaveform,
+} from './layoutDetect.ts';
 import { analyzeSheet } from './sheet.ts';
 
 /** Synthetic sheet: red 1/5 mm grid, header text, calibration pulses, ECG-like strokes, lead-change gaps. */
-function sheet({ width = 900, height = 640, rows, columns, left = 60, right = 860, gap = 6, pulse = true, header = true, jitter = 0 }) {
+function sheet({ width = 900, height = 640, rows, columns, left = 60, right = 860, gap = 6, pulse = true, header = true, jitter = 0, rowColors = null, rowThin = null }) {
   const data = new Uint8ClampedArray(width * height * 4).fill(255);
-  const put = (x, y, v = 20) => {
-    for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
+  const put = (x, y, rgb = [20, 20, 20], size = 2) => {
+    for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) {
       const xx = Math.round(x) + dx, yy = Math.round(y) + dy;
       if (xx < 0 || yy < 0 || xx >= width || yy >= height) continue;
-      const i = (yy * width + xx) * 4; data[i] = v; data[i + 1] = v; data[i + 2] = v;
+      const i = (yy * width + xx) * 4; data[i] = rgb[0]; data[i + 1] = rgb[1]; data[i + 2] = rgb[2];
     }
   };
-  const line = (x0, y0, x1, y1) => { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); for (let k = 0; k <= n; k++) put(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n); };
+  const line = (x0, y0, x1, y1, rgb = [20, 20, 20], size = 2) => {
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    for (let k = 0; k <= n; k++) put(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n, rgb, size);
+  };
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (y % 5 === 0 || x % 5 === 0) {
     const i = (y * width + x) * 4; const major = y % 25 === 0 || x % 25 === 0;
     data[i] = 235; data[i + 1] = major ? 120 : 175; data[i + 2] = major ? 120 : 175;
   }
   if (header) for (let w = 0; w < 9; w++) for (let c = 0; c < 6; c++) line(40 + w * 70 + c * 8, 22, 44 + w * 70 + c * 8, 34); // words
   rows.forEach((baseline, rowIndex) => {
+    const rgb = rowColors?.[rowIndex] ?? [20, 20, 20];
+    const size = rowThin?.[rowIndex] ? 1 : 2;
     const y0 = baseline + (rowIndex % 2 ? jitter : -jitter);
     let x = left;
-    if (pulse) { line(x, y0, x, y0 - 40); line(x, y0 - 40, x + 12, y0 - 40); line(x + 12, y0 - 40, x + 12, y0); x += 18; }
+    if (pulse) { line(x, y0, x, y0 - 40, rgb, size); line(x, y0 - 40, x + 12, y0 - 40, rgb, size); line(x + 12, y0 - 40, x + 12, y0, rgb, size); x += 18; }
     const span = (right - x) / columns[rowIndex];
     for (let col = 0; col < columns[rowIndex]; col++) {
       const from = x + col * span + (col ? gap / 2 : 0), to = x + (col + 1) * span - gap / 2;
@@ -30,7 +45,7 @@ function sheet({ width = 900, height = 640, rows, columns, left = 60, right = 86
       for (let at = from; at <= to; at++) {
         const phase = (at - from) % 60;
         const dy = phase > 20 && phase < 24 ? -(phase - 20) * 9 : phase >= 24 && phase < 28 ? -(28 - phase) * 9 + 10 : phase > 38 && phase < 52 ? -8 * Math.sin((phase - 38) / 14 * Math.PI) : 0;
-        line(px, py, at, y0 + dy); px = at; py = y0 + dy;
+        line(px, py, at, y0 + dy, rgb, size); px = at; py = y0 + dy;
       }
     }
   });
@@ -102,7 +117,6 @@ test('six bands without labels stay undecided instead of guessing the layout', (
 
 import { gunzipSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
-import { locateGridSquare } from './layoutDetect.ts';
 
 test('real Wave-Maven sheet (navy trace, blue labels and bars, red grid): rows, columns and 5 mm square', () => {
   const data = new Uint8ClampedArray(gunzipSync(readFileSync(new URL('./fixtures/wave-maven-case-1.1200x927.rgba.gz', import.meta.url))));
@@ -143,4 +157,89 @@ test('ambiguous six-band sheets are read on their bands as 4x3 and flagged, not 
   assert.equal(result.layoutAmbiguous, true);
   assert.equal(result.sources.I, 'ink');
   assert.ok(result.rhythmDetected);
+});
+
+test('GE MUSE / Case 384 (6 rows, below-baseline labels, faint thin Row 1, V1/II/V5 rhythm strips)', () => {
+  const s = sheet({
+    width: 1000,
+    height: 820,
+    rows: [140, 255, 370, 495, 610, 725],
+    columns: [4, 4, 4, 1, 1, 1],
+    left: 60,
+    right: 940,
+    // Faint thin grey/brown Row 1 vs darker navy/charcoal Rows 2..6
+    rowColors: [[138, 128, 122], [42, 48, 72], [42, 48, 72], [42, 48, 72], [42, 48, 72], [42, 48, 72]],
+    rowThin: [true, false, false, false, false, false],
+  });
+  const structure = analyzeStructure(s.data, s.width, s.height);
+  assert.equal(structure.bands.length, 6, 'all 6 bands including faint thin Row 1 are detected');
+
+  const rowLeads = [
+    ['I', 'aVR', 'V1', 'V4'],
+    ['II', 'aVL', 'V2', 'V5'],
+    ['III', 'aVF', 'V3', 'V6'],
+  ];
+  const makeHitBelow = (lead, x, band) => ({
+    lead,
+    confidence: 88,
+    left: x,
+    right: x + 2,
+    top: band.bottom - .2,
+    bottom: band.bottom + 1.4,
+  });
+  const hits = [];
+  rowLeads.forEach((leadsRow, r) => {
+    const band = structure.bands[r];
+    const span = band.right - band.dataLeft;
+    leadsRow.forEach((lead, c) => hits.push(makeHitBelow(lead, band.dataLeft + span * c / 4 + .5, band)));
+  });
+  // Rhythm strip labels below each rhythm band's baseline: V1 (band 3), II (band 4), V5 (band 5)
+  hits.push(makeHitBelow('V1', structure.bands[3].dataLeft + .5, structure.bands[3]));
+  hits.push(makeHitBelow('II', structure.bands[4].dataLeft + .5, structure.bands[4]));
+  hits.push(makeHitBelow('V5', structure.bands[5].dataLeft + .5, structure.bands[5]));
+
+  // (a) inferLabelPolarity returns 'below'
+  assert.equal(inferLabelPolarity(structure.bands, hits), 'below');
+  assert.equal(bandIndexForLabel(structure.bands, hits[0], 'below'), 0);
+  assert.equal(inferLayout(structure.bands, hits), '4x3');
+
+  // (b) All 12 leads map cleanly to bands 0..2 without shifting into gaps or rhythm strips
+  const result = cropsFromStructure(structure, 'auto', hits);
+  assert.ok(result);
+  assert.equal(result.layout, '4x3');
+  assert.equal(result.labelPolarity, 'below');
+  rowLeads.forEach((leadsRow, r) => {
+    const band = structure.bands[r];
+    for (const lead of leadsRow) {
+      assert.ok(result.crops[lead].top < band.core && result.crops[lead].bottom > band.core, `${lead} covers band ${r} core`);
+      assert.ok(result.crops[lead].bottom <= structure.bands[2].bottom + 1, `${lead} does not shift onto rhythm strips`);
+      assert.equal(result.sources[lead], 'label');
+    }
+  });
+
+  // (c) II-long anchors to band index 4 (II strip) and NOT band index 5 (V5 strip), and rhythmCandidates includes V1, II, V5
+  const band4 = structure.bands[4];
+  const band5 = structure.bands[5];
+  assert.ok(result.crops['II-long'].top < band4.core && result.crops['II-long'].bottom > band4.core, 'II-long anchors to row 4 (II strip)');
+  assert.ok(result.crops['II-long'].bottom < band5.top, 'II-long does not anchor to row 5 (V5 strip)');
+  assert.ok(result.rhythmCandidates?.V1 && result.rhythmCandidates?.II && result.rhythmCandidates?.V5, 'rhythmCandidates includes V1, II, V5');
+  assert.ok(result.rhythmCandidates.V1.top < structure.bands[3].core && result.rhythmCandidates.V1.bottom > structure.bands[3].core);
+  assert.ok(result.rhythmCandidates.II.top < band4.core && result.rhythmCandidates.II.bottom > band4.core);
+  assert.ok(result.rhythmCandidates.V5.top < band5.core && result.rhythmCandidates.V5.bottom > band5.core);
+
+  // (d) Simulate missing faint Row 1 band + Row 1 label hits above bands[0] and verify reconcileStructureWithLabels recovers Row 1
+  const missingRow1 = { ...structure, bands: structure.bands.slice(1), inferredLayout: null };
+  const reconciled = reconcileStructureWithLabels(missingRow1, hits, '4x3');
+  assert.equal(reconciled.bands.length, 6, 'reconcileStructureWithLabels recovers missing Row 1');
+  assert.ok(reconciled.bands[0].bottom < structure.bands[1].top, 'synthesized Row 1 sits above original Row 2');
+  const recovered = cropsFromStructure(missingRow1, 'auto', hits);
+  assert.ok(recovered);
+  assert.ok(recovered.crops.I.bottom < recovered.crops.II.top + 1, 'recovered Row 1 does not shift onto Row 2');
+  assert.ok(recovered.crops.III.bottom < recovered.crops['II-long'].top, 'Row 3 does not shift onto rhythm strip');
+  assert.ok(recovered.crops['II-long'].top < band4.core && recovered.crops['II-long'].bottom > band4.core, 'II-long still anchors to II strip after recovery');
+
+  // snapBoxToWaveform pulls a crop stuck in an inter-band gap back onto the waveform
+  const gapCrop = { left: 10, right: 30, top: structure.bands[1].top - 3.5, bottom: structure.bands[1].top - .5 };
+  const snapped = snapBoxToWaveform(gapCrop, structure.bands, structure.bands[1]);
+  assert.ok(snapped.top <= structure.bands[1].core && snapped.bottom >= structure.bands[1].core);
 });

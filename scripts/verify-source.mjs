@@ -6,7 +6,7 @@ function run(command,args,options={}){const p=spawnSync(command,args,{cwd:folder
 try{
  const archive=spawnSync('git',['archive','--format=tar','HEAD'],{maxBuffer:256*1024*1024});if(archive.status!==0)throw new Error('git archive failed');
  run('tar',['-xf','-'],{input:archive.stdout,stdio:['pipe','inherit','inherit']});
- for(const file of ['src/data/normal.json','src/data/afib.json','.openai/hosting.json','package-lock.json'])if(!existsSync(join(folder,file)))throw new Error(`Missing tracked file: ${file}`);
+ for(const file of ['src/data/normal.json','src/data/afib.json','package-lock.json'])if(!existsSync(join(folder,file)))throw new Error(`Missing tracked file: ${file}`);
  run('npm',['ci','--no-audit','--no-fund']);run('npm',['test']);run('npm',['run','build']);
  console.log('Fresh source verification passed.');
 }finally{rmSync(folder,{recursive:true,force:true});}

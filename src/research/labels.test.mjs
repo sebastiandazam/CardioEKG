@@ -44,3 +44,20 @@ test('recovers common OCR glyph confusions for precordial and limb leads while d
   const hits = readLeadLabels(rows, 1000, 500);
   assert.deepEqual(hits.map(h => h.lead).sort(), ['II', 'V1', 'V5', 'aVL']);
 });
+
+test('collinear peer boost accepts I at confidence 45 with same-row aVR/V1 while rejecting isolated noise at confidence 45', () => {
+  const withPeers = readLeadLabels(
+    tsv([['I', 45, 40, 100], ['aVR', 85, 300, 100], ['V1', 80, 550, 100], ['II', 42, 40, 200], ['aVL', 82, 300, 200]]),
+    1000,
+    500,
+  );
+  assert.deepEqual(withPeers.map(h => h.lead).sort(), ['I', 'II', 'V1', 'aVL', 'aVR']);
+
+  const isolated = readLeadLabels(
+    tsv([['I', 45, 40, 100], ['II', 45, 40, 200], ['aVR', 85, 300, 320]]),
+    1000,
+    500,
+  );
+  assert.deepEqual(isolated.map(h => h.lead), ['aVR']);
+});
+

@@ -242,21 +242,25 @@ def test_structured_context_survives_without_forwarding_free_text_or_names(monke
     value = case()['case']
     value['clinicalContext'] = {
         'ageYears': 64, 'sexAtBirth': 'female', 'symptoms': ['chest-pain', 'dyspnea'],
-        'onset': 'hours', 'history': ['hypertension'], 'medications': ['qt-prolonging'],
-        'electrolytes': 'known-abnormal', 'paced': 'no',
+        'onset': 'hours', 'history': ['hypertension', 'heart-failure', 'stroke-tia', 'vascular'],
+        'medications': ['qt-prolonging', 'qt-prolonging-multi', 'loop-diuretic'],
+        'electrolytes': 'known-abnormal', 'potassium': 'low', 'calcium': 'high',
+        'temperature': 'fever', 'acuteCondition': ['sepsis'], 'paced': 'no',
         'freeText': 'PATIENT-SECRET-NOTES', 'patientName': 'PATIENT-NAME', 'recordId': 'PATIENT-ID',
     }
     result = service.Case.model_validate(value).anonymous_payload()
     assert result['clinicalContext'] == {
         'ageYears': 64, 'sexAtBirth': 'female', 'symptoms': ['chest-pain', 'dyspnea'],
-        'onset': 'hours', 'history': ['hypertension'], 'medications': ['qt-prolonging'],
-        'electrolytes': 'known-abnormal', 'paced': 'no',
+        'onset': 'hours', 'history': ['hypertension', 'heart-failure', 'stroke-tia', 'vascular'],
+        'medications': ['qt-prolonging', 'qt-prolonging-multi', 'loop-diuretic'],
+        'electrolytes': 'known-abnormal', 'potassium': 'low', 'calcium': 'high',
+        'temperature': 'fever', 'acuteCondition': ['sepsis'], 'paced': 'no',
     }
     assert 'PATIENT-' not in json.dumps(result)
     unknown = service.Case.model_validate({**value, 'clinicalContext': {'sexAtBirth': 'unspecified', 'onset': 'unknown', 'electrolytes': 'unknown', 'paced': 'unknown'}})
     assert unknown.anonymous_payload()['clinicalContext']['onset'] == 'unknown'
     client = TestClient(service.create_app())
-    for context in [{'ageYears': -1}, {'ageYears': 121}, {'ageYears': '64'}, {'sexAtBirth': 'unrecognized'}, {'symptoms': ['not-a-symptom']}, {'medications': ['specific-private-name']}]:
+    for context in [{'ageYears': -1}, {'ageYears': 121}, {'ageYears': '64'}, {'sexAtBirth': 'unrecognized'}, {'symptoms': ['not-a-symptom']}, {'medications': ['specific-private-name']}, {'potassium': 'invalid'}]:
         response = client.post('/api/analyze', json={'schemaVersion': 1, 'case': {**value, 'clinicalContext': context}}, headers=HEADERS)
         assert response.status_code == 422
         assert 'specific-private-name' not in response.text
