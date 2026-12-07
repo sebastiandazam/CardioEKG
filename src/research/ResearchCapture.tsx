@@ -510,6 +510,11 @@ export function ResearchCapture({
   }
 
   async function startBatch(source: SheetSource) {
+    if (!source.gridReference) {
+      setCalibrationResume(true);
+      setCalibrationOpen(true);
+      return;
+    }
     batchController.current?.abort();
     const control = new AbortController(); batchController.current = control;
     const allTarget: CaptureLead[] = source.includeLong ? [...leads, 'II-long'] : [...leads];
@@ -608,13 +613,23 @@ export function ResearchCapture({
             <SheetInput initialDocument={initialDocument} language={language} source={sheet} onDigitalCase={handleDigitalCase} onChange={next => {
               batchController.current?.abort(); setRepair(null);
               if (!next) { setCaptureMode('individual'); }
-              if (!next || next.fingerprint !== sheet?.fingerprint) { setPhotos({}); setBatch(null); setActive('I'); setCalibrationOpen(false); setCalibrationResume(false); }
-              setSheet(next);
-              if (next && sheet && next.fingerprint === sheet.fingerprint) setPhotos(previous => {
+              const isNewSheet = Boolean(next && next.fingerprint !== sheet?.fingerprint);
+              if (!next || isNewSheet) {
+                setPhotos({});
+                setBatch(null);
+                setActive('I');
+                setCalibrationResume(false);
+                setCalibrationOpen(Boolean(next && !next.gridReference));
+              }
+              const merged = next && sheet && next.fingerprint === sheet.fingerprint && sheet.gridReference && !next.gridReference
+                ? { ...next, gridReference: sheet.gridReference }
+                : next;
+              setSheet(merged);
+              if (merged && sheet && merged.fingerprint === sheet.fingerprint) setPhotos(previous => {
                 const updated = { ...previous };
-                if (!next.includeLong || next.disabledLeads?.['II-long']) delete updated['II-long'];
+                if (!merged.includeLong || merged.disabledLeads?.['II-long']) delete updated['II-long'];
                 for (const lead of sequence) {
-                  if (next.disabledLeads?.[lead] || JSON.stringify(next.crops[lead]) !== JSON.stringify(sheet.crops[lead])) delete updated[lead];
+                  if (merged.disabledLeads?.[lead] || JSON.stringify(merged.crops[lead]) !== JSON.stringify(sheet.crops[lead])) delete updated[lead];
                 }
                 return updated;
               });
