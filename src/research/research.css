@@ -237,13 +237,13 @@
 /* The overlay and preview share the exact decoded analysis-frame aspect ratio. */
 .ecg-sheet-image > img { position:absolute; inset:0; width:100%; height:100%; object-fit:fill; }
 .ecg-scale-notice { display:grid;gap:.7rem;padding:1rem;border:1px solid #ca987f;border-radius:12px;background:linear-gradient(130deg,#fff9eb,#fce8dd); }
-.ecg-grid-ruler-frame { position:relative;touch-action:none;user-select:none; }
+.ecg-grid-ruler-frame { position:relative;touch-action:pan-x pan-y pinch-zoom;user-select:none; }
 .ecg-grid-ruler-frame > img { display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none; }
-.ecg-grid-ruler { position:absolute;border:2px solid #056cbb;background:#1688d414; }
+.ecg-grid-ruler { position:absolute;border:2px solid #056cbb;background:#1688d414;touch-action:none; }
 .ecg-grid-ruler > span { position:absolute;left:0;bottom:100%;padding:.2rem;background:#056cbb;color:white;white-space:nowrap;font-size:.8rem;pointer-events:none; }
-.ecg-r-shell .ecg-grid-ruler-move { position:absolute;inset:0;width:100%;height:100%;min-height:0;padding:0;border:0;border-radius:0;background:transparent;cursor:move; }
+.ecg-r-shell .ecg-grid-ruler-move { position:absolute;inset:0;width:100%;height:100%;min-height:0;padding:0;border:0;border-radius:0;background:transparent;cursor:move;touch-action:none; }
 /* Separate native navigation from deliberate crop editing on touch screens. */
-.ecg-sheet-image.is-navigate,.ecg-r-crop-image.is-navigate {touch-action:pan-x pan-y pinch-zoom;cursor:grab}
+.ecg-sheet-image.is-navigate,.ecg-sheet-image.is-move,.ecg-r-crop-image.is-navigate {touch-action:pan-x pan-y pinch-zoom;cursor:grab}
 .ecg-touch-zoom,.ecg-touch-controls>div {display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .ecg-touch-zoom {margin:12px 0}
 .ecg-touch-zoom button,.ecg-touch-controls button {min-width:48px;min-height:48px;padding:10px 14px;border:1px solid #d8bcb1;border-radius:12px;background:#fff9f3;color:#542b23;font:inherit;font-weight:700;touch-action:manipulation}
