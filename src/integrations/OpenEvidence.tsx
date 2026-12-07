@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { openEvidenceUrl } from '../evidence';
 import { evidenceCitations, makeEvidenceNote } from './evidenceNote';
 import type { ExternalEvidenceNote } from './evidenceNote';
@@ -18,6 +18,10 @@ export function OpenEvidencePanel({
   const [open, setOpen] = useState(false);
   const [showPrompt, setShowPrompt] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setOpen(true);
+  }, []);
 
   async function copy() {
     if (!prompt) return;
