@@ -688,4 +688,12 @@ body > .experimental-release {
 .case-content .presumptive-others > .presumptive-grid {
   margin-top: 10px;
 }
+.viewer-differential-slot { display: grid; gap: 12px; }
+.viewer-differential-slot .presumptive-panel {
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  background: transparent;
+}
+
 

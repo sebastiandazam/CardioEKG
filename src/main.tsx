@@ -527,9 +527,23 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
           <p className="card tab-pending" role="status">{language === 'es' ? 'El motor está calculando las medidas. El análisis diferencial y las escalas aparecerán al completarse.' : 'The engine is calculating measurements. Differential analysis and scales will appear when complete.'}</p>
         ) : (
           <div className="viewer-diagnosis-stack">
-            {analysis.preexcitation?.status === 'supported' && <PreexcitationPanel review={analysis.preexcitation} prMs={resolved.prMs} language={language}/>}
-            {analysis.presumptive && <PresumptivePanel result={analysis.presumptive} language={language}/>}
-            <AnalysisPanel analysis={analysis} language={language} showConclusion={false}/>
+            <AnalysisPanel
+              analysis={analysis}
+              language={language}
+              showConclusion={false}
+              differentialSlot={
+                (analysis.preexcitation?.status === 'supported' || analysis.presumptive) ? (
+                  <div className="viewer-differential-slot">
+                    {analysis.preexcitation?.status === 'supported' && (
+                      <PreexcitationPanel review={analysis.preexcitation} prMs={resolved.prMs} language={language}/>
+                    )}
+                    {analysis.presumptive && (
+                      <PresumptivePanel result={analysis.presumptive} language={language}/>
+                    )}
+                  </div>
+                ) : undefined
+              }
+            />
           </div>
         )}
       </div>

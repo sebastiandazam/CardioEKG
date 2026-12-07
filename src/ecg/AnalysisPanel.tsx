@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { referenceReviewLabel } from './knowledge/referenceReview';
 import { Terms } from '../terms/context';
 import type { CaseAnalysis, Confidence, Localized } from './analysisTypes';
@@ -34,21 +34,23 @@ export function ConfidenceBadge({ value, language }: { value: Confidence; langua
   );
 }
 
-type AnalysisSection = 'screening' | 'systematic' | 'leads' | 'method';
+type AnalysisSection = 'differential' | 'screening' | 'systematic' | 'leads' | 'method';
 
 export function AnalysisPanel({
   analysis,
   language,
   compact: _compact = false,
   showConclusion = true,
+  differentialSlot,
 }: {
   analysis: CaseAnalysis;
   language: 'es' | 'en';
   compact?: boolean;
   showConclusion?: boolean;
+  differentialSlot?: ReactNode;
 }) {
   const es = language === 'es';
-  const [section, setSection] = useState<AnalysisSection>('screening');
+  const [section, setSection] = useState<AnalysisSection>(differentialSlot ? 'differential' : 'screening');
   const [copied, setCopied] = useState<'idle' | 'done' | 'failed'>('idle');
 
   async function copy() {
@@ -77,14 +79,19 @@ export function AnalysisPanel({
   const screening = analysis.screening;
   const indicatedScales = screening?.scales.filter(s => s.applicability === 'indicated') ?? [];
   const conditionalScales = screening?.scales.filter(s => s.applicability === 'conditional') ?? [];
-  const activeSection: AnalysisSection = section === 'systematic' && !analysis.systematic ? 'screening' : section;
+  const activeSection: AnalysisSection =
+    section === 'differential' && !differentialSlot
+      ? 'screening'
+      : section === 'systematic' && !analysis.systematic
+        ? 'screening'
+        : section;
   const hasScreeningFallback = !analysis.clinicalReasoning && !screening;
 
   return (
-    <section className="case-analysis" aria-label={es ? 'Análisis verificable del ECG' : 'Traceable ECG analysis'}>
+    <section className="case-analysis" aria-label={es ? 'Diagnóstico y guías clínicas' : 'Diagnosis and clinical guidelines'}>
       <header>
         <div className="analysis-head-title">
-          <h2>{analysis.systematic ? (es ? 'Lectura sistemática y guías' : 'Systematic reading & guidelines') : (es ? 'Análisis del ECG' : 'ECG analysis')}</h2>
+          <h2>{es ? 'Diagnóstico y guías clínicas' : 'Diagnosis & clinical guidelines'}</h2>
           {showConclusion && <ConfidenceBadge value={analysis.confidence} language={language} />}
         </div>
         {analysis.systematic && (
@@ -118,14 +125,25 @@ export function AnalysisPanel({
         </p>
       )}
 
-      <div className="analysis-subtabs" role="tablist" aria-label={es ? 'Apartados del análisis' : 'Analysis sections'}>
+      <div className="analysis-subtabs" role="tablist" aria-label={es ? 'Apartados del diagnóstico y guías' : 'Diagnosis and guidelines sections'}>
+        {differentialSlot && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSection === 'differential'}
+            onClick={() => setSection('differential')}
+          >
+            <span>{es ? 'Diferencial' : 'Differential'}</span>
+          </button>
+        )}
+
         <button
           type="button"
           role="tab"
           aria-selected={activeSection === 'screening'}
           onClick={() => setSection('screening')}
         >
-          <span>{es ? 'Cribado y razonamiento' : 'Screening & reasoning'}</span>
+          <span>{es ? 'Guías y escalas' : 'Guidelines & scales'}</span>
           {screening && (
             <span className={`screening-pill is-${screening.triage.level}`}>
               {triageLabels[screening.triage.level]}
@@ -140,7 +158,7 @@ export function AnalysisPanel({
             aria-selected={activeSection === 'systematic'}
             onClick={() => setSection('systematic')}
           >
-            <span>{es ? 'Lectura paso a paso' : 'Step-by-step reading'}</span>
+            <span>{es ? 'Lectura paso a paso' : 'Step-by-step'}</span>
           </button>
         )}
 
@@ -150,7 +168,7 @@ export function AnalysisPanel({
           aria-selected={activeSection === 'leads'}
           onClick={() => setSection('leads')}
         >
-          <span>{es ? 'Hallazgos y 12 derivaciones' : 'Findings & 12 leads'}</span>
+          <span>{es ? '12 derivaciones' : '12 leads'}</span>
           <span className="subtab-count">{analysis.findings.length}</span>
         </button>
 
@@ -160,12 +178,13 @@ export function AnalysisPanel({
           aria-selected={activeSection === 'method'}
           onClick={() => setSection('method')}
         >
-          <span>{es ? 'Método y referencias' : 'Method & references'}</span>
+          <span>{es ? 'Referencias' : 'References'}</span>
           <span className="subtab-count">{analysis.references.length}</span>
         </button>
       </div>
 
       <div className="analysis-tabpanel" role="tabpanel">
+        {activeSection === 'differential' && differentialSlot}
         {activeSection === 'screening' && (
           <div className="analysis-tab-content">
             {analysis.clinicalReasoning && (
@@ -251,8 +270,12 @@ export function AnalysisPanel({
                 </div>
 
                 {screening.articulatedComparison.length > 0 && (
-                  <div className="screening-section">
-                    <h3>{es ? 'Comparación articulada con umbrales de la literatura' : 'Articulated comparison against literature cutoffs'}</h3>
+                  <details className="screening-conditional">
+                    <summary>
+                      {es
+                        ? `Comparación con umbrales de la literatura (${screening.articulatedComparison.length})`
+                        : `Literature cutoff comparison (${screening.articulatedComparison.length})`}
+                    </summary>
                     <div className="screening-table-wrap">
                       <table className="screening-table">
                         <thead>
@@ -282,7 +305,7 @@ export function AnalysisPanel({
                         </tbody>
                       </table>
                     </div>
-                  </div>
+                  </details>
                 )}
 
                 {indicatedScales.length > 0 && (
