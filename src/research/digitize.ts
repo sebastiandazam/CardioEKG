@@ -241,9 +241,18 @@ function centerStroke(ink: Float32Array, points: number[], width: number, height
   });
 }
 
-/** Suppress only small, detached peripheral ink islands, typically printed labels.
- * Never erase a component connected to the waveform or fill obscured samples. */
+/** Suppress small, detached ink islands (printed lead labels above/below baseline).
+ * Never erase a component connected to the waveform or horizontal baseline segments. */
 function withoutPeripheralLabels(ink:Float32Array,width:number,height:number) {
+  // Estimate main waveform baseline row from right 70% of strip (away from left-edge labels/cal pulse).
+  let bestRow=Math.floor(height*.5),bestRowSum=-1;
+  const xStart=Math.floor(width*.3);
+  for(let y=0;y<height;y++) {
+    let sum=0;
+    for(let x=xStart;x<width;x++) sum+=ink[y*width+x];
+    if(sum>bestRowSum){bestRowSum=sum;bestRow=y;}
+  }
+  const margin=Math.max(4,height*.06);
   const clean=ink.slice(),seen=new Uint8Array(ink.length),queue=new Int32Array(ink.length);
   for(let at=0;at<ink.length;at++) {
     if(seen[at]||ink[at]<=.24)continue;
@@ -258,8 +267,10 @@ function withoutPeripheralLabels(ink:Float32Array,width:number,height:number) {
       }
     }
     const w=right-left+1,h=bottom-top+1;
-    // Thin horizontal fragments may be faint waveform segments; retain them.
-    if((bottom<height*.25||top>height*.8)&&w>=2&&h>=4&&w<height*.3&&h<height*.2&&count<width*.03) {
+    const isPeripheral=bottom<height*.28||top>height*.76;
+    const isOffBaseline=(bottom<bestRow-margin||top>bestRow+margin)&&(left<width*.38||isPeripheral);
+    const isLabelSized=w>=2&&h>=4&&w<Math.max(height*.65,width*.16)&&h<height*.36&&count<width*height*.02;
+    if(isLabelSized&&(isPeripheral||isOffBaseline)) {
       for(let i=0;i<count;i++)clean[queue[i]]=0;
     }
   }

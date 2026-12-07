@@ -241,3 +241,24 @@ test('still warns for waves visibly truncated at the actual crop boundary', () =
  assert.equal(trace.warningCode,'clippedTrace');
  assert.equal(estimateRate(trace),null);
 });
+
+test('ignores detached below-baseline printed lead label (e.g. aVR) instead of tracing letters', () => {
+ const fixture=photo({label:false});
+ const { rgba, width, height } = fixture;
+ // Paint a dense detached "aVR"-like block below the baseline (y ~ 68..82% of height, x ~ 12..22% of width)
+ const y0 = Math.round(height * 0.68), y1 = Math.round(height * 0.82);
+ const x0 = Math.round(width * 0.12), x1 = Math.round(width * 0.22);
+ for (let y = y0; y <= y1; y++) {
+  for (let x = x0; x <= x1; x++) {
+   if ((x - x0) % 6 < 4) {
+    const i = (y * width + x) * 4;
+    rgba[i] = 15; rgba[i + 1] = 15; rgba[i + 2] = 15;
+   }
+  }
+ }
+ const trace = digitize(rgba, width, height, calibration);
+ // In the label x-range, traced points must stay near the baseline/QRS above y0, never dropping to y0..y1
+ const maxYInLabelZone = Math.max(...trace.points.slice(x0, x1 + 1));
+ assert.ok(maxYInLabelZone < y0, `Expected trace above label (${y0}), got ${maxYInLabelZone}`);
+});
+
