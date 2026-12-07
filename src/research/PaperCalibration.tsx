@@ -37,7 +37,7 @@ export function PaperCalibration({source,language,onSave,onCancel}:{source:Sheet
   else change(resizeReference(from.box,from.mode,p.x-from.x,p.y-from.y,view));
  }
  return <section className="ecg-paper-calibration ecg-r-photo" aria-label={es?'Calibrar todo el papel una vez':'Calibrate the paper once'}>
-  <h2>{es?'Una referencia para todas las derivaciones':'One reference for all leads'}</h2>
+  <h2>{!source.gridReference?(es?'Paso 1 obligatorio: calibra el papel (5 × 5 mm)':'Step 1 required: calibrate paper (5 × 5 mm)'):(es?'Una referencia para todas las derivaciones':'One reference for all leads')}</h2>
   <p>{es?'No redibujes las 13 zonas. Encaja el recuadro azul en un cuadro grande de la cuadrícula: 5 × 5 mm (cinco cuadros pequeños por lado). Arrastra el interior para moverlo y cualquiera de las cuatro esquinas para cambiar su tamaño.':'Do not redraw all 13 regions. Fit the blue box to one large grid square: 5 × 5 mm (five small squares per side). Drag inside to move it and any of its four corners to resize it.'}</p>
   <p className="ecg-r-muted">{es?'Usa la cuadrícula, no la altura de una onda. El papel debe verse plano, sin perspectiva marcada. La referencia se aplicará a todos los recortes del mismo archivo.':'Use the grid, not the height of a waveform. The paper should be flat, without marked perspective. This reference will apply to all crops from the same file.'}</p>
   <ZoomButtons zoom={zoom} onChange={setZoom} es={es}/>
@@ -57,6 +57,6 @@ export function PaperCalibration({source,language,onSave,onCancel}:{source:Sheet
   <details><summary>{es?'Ajuste preciso con teclado':'Precise keyboard adjustment'}</summary><div className="ecg-r-fields">{(['left','top','right','bottom'] as const).map((edge,index)=><label key={edge}>{(es?['Izquierda','Arriba','Derecha','Abajo']:['Left','Top','Right','Bottom'])[index]} (%)<input type="number" step=".01" value={Number(box[edge].toFixed(3))} onChange={e=>{const value=e.target.valueAsNumber;if(!Number.isFinite(value))return;const next={...box,[edge]:Math.max(0,Math.min(100,value))};if(next.right>next.left&&next.bottom>next.top)change(next);}}/></label>)}</div></details>
   {!valid&&<p role="status">{es?'Amplía la referencia hasta un cuadro grande completo.':'Expand the reference to one complete large square.'}</p>}
   <label className="ecg-r-check"><input type="checkbox" disabled={!valid} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{es?'Confirmo que el recuadro azul cubre exactamente 5 × 5 mm de la cuadrícula.':'I confirm that the blue box covers exactly 5 × 5 mm of the grid.'}</label>
-  <div className="ecg-r-actions"><button type="button" className="ecg-r-primary" disabled={!confirmed||!valid} onClick={()=>onSave(box)}>{es?'Aplicar a todas las derivaciones':'Apply to all leads'}</button><button type="button" className="ecg-r-secondary" onClick={onCancel}>{es?'Volver sin cambiar la escala':'Go back without changing scale'}</button></div>
+  <div className="ecg-r-actions"><button type="button" className="ecg-r-primary" disabled={!confirmed||!valid} onClick={()=>onSave(box)}>{es?'Confirmar papel y continuar':'Confirm paper & continue'}</button>{source.gridReference&&<button type="button" className="ecg-r-secondary" onClick={onCancel}>{es?'Volver sin cambiar la escala':'Go back without changing scale'}</button>}</div>
  </section>;
 }

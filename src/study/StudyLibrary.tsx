@@ -203,15 +203,6 @@ export function StudyLibrary({
 
   return (
     <section className="study-library" aria-label={es ? 'Biblioteca interactiva de casos ECG' : 'Interactive ECG Study Library'}>
-      <header className="study-library-header">
-        <h2>{es ? 'Biblioteca Interactiva de Casos ECG · Acceso Abierto (CC BY 4.0)' : 'Interactive Open-Access CC BY 4.0 ECG Study Library'}</h2>
-        <p>
-          {es
-            ? 'Casos clínicos reales de 12 derivaciones (PhysioNet PTB-XL 1.0.3 y LUDB 1.0.1) y simulaciones listos para analizar en el Cardioscopio, con modo autoevaluación y descarga en PNG/CSV.'
-            : 'Real 12-lead clinical recordings (PhysioNet PTB-XL 1.0.3 & LUDB 1.0.1) and simulations ready for interactive Cardioscope review, Quiz mode, and PNG/CSV practice download.'}
-        </p>
-      </header>
-
       <div className="study-tabs" role="tablist">
         <button
           type="button"
@@ -220,7 +211,7 @@ export function StudyLibrary({
           className={`button ${activeTab === 'open' ? 'button--primary' : 'button--subtle'}`}
           onClick={() => setActiveTab('open')}
         >
-          {es ? `Casos interactivos en Cardioscopio (${entries.length || '26+'})` : `Interactive Cardioscope Cases (${entries.length || '26+'})`}
+          {es ? `Casos interactivos (${entries.length || '26+'})` : `Interactive cases (${entries.length || '26+'})`}
         </button>
         <button
           type="button"
@@ -229,7 +220,7 @@ export function StudyLibrary({
           className={`button ${activeTab === 'wave' ? 'button--primary' : 'button--subtle'}`}
           onClick={() => setActiveTab('wave')}
         >
-          {es ? 'Wave-Maven (6 locales + 541 catálogo externo)' : 'Wave-Maven (6 local + 541 external refs)'}
+          {es ? 'Wave-Maven (6 locales + 541)' : 'Wave-Maven (6 local + 541)'}
         </button>
       </div>
 

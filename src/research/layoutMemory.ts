@@ -11,7 +11,7 @@ import type { LearnedPlacement, SheetLayout, SheetStructure } from './layoutDete
  * Only geometry is stored — never pixels, labels, file names or patient data — and only
  * in this browser. `forgetLearnedLayouts()` erases it.
  */
-const KEY = 'cardioekg.layoutMemory.v1';
+const KEY = 'cardioekg.layoutMemory.v2';
 const LIMIT = 24;
 
 export interface LayoutMemoryEntry extends LearnedPlacement { signature: string; uses: number; updated: string }

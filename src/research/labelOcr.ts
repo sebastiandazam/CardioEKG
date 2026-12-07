@@ -5,10 +5,25 @@ import { isGridColour } from './layoutDetect';
 import { normalizePaper } from './illumination';
 import type { LabelHit } from './labels';
 
+async function resolveOcrRoot(): Promise<string> {
+  for (const rel of ['ocr/', 'public/ocr/']) {
+    const candidate = new URL(rel, document.baseURI).href;
+    try {
+      const res = await fetch(`${candidate}worker.min.js`, { method: 'HEAD' });
+      if (res.ok) return candidate;
+    } catch {
+      // try next path
+    }
+  }
+  return new URL('ocr/', document.baseURI).href;
+}
+
 export async function recognizeLeadLabels(file: File, signal: AbortSignal, progress: (fraction: number) => void,paper:Crop={left:0,top:0,right:100,bottom:100}): Promise<{hits:LabelHit[];calibration:ReturnType<typeof readPrintedCalibration>}> {
+  progress(0.03);
   const { createWorker, OEM, PSM } = await import('tesseract.js');
   if (signal.aborted) throw new DOMException('Canceled','AbortError');
-  const root = new URL('ocr/', document.baseURI).href;
+  const root = await resolveOcrRoot();
+  if (signal.aborted) throw new DOMException('Canceled','AbortError');
   let worker: Awaited<ReturnType<typeof createWorker>> | undefined;
   let canceled = false;
   let rejectStop: (error: Error) => void = () => {};
@@ -18,10 +33,17 @@ export async function recognizeLeadLabels(file: File, signal: AbortSignal, progr
   const timeout = setTimeout(abort, 60_000);
   let bitmap: ImageBitmap | undefined;
   const work = async () => {
+    progress(0.08);
     worker = await createWorker('eng', OEM.LSTM_ONLY, {
       workerPath: root+'worker.min.js', corePath: root+'tesseract-core-lstm.wasm.js', langPath: root,
       workerBlobURL: false, cacheMethod: 'none', gzip: true,
-      logger: event => { if (event.status === 'recognizing text') progress(event.progress); },
+      logger: event => {
+        if (event.status === 'loading tesseract core') progress(0.10 + (event.progress ?? 0) * 0.08);
+        else if (event.status === 'initializing tesseract') progress(0.18 + (event.progress ?? 0) * 0.06);
+        else if (event.status === 'loading language traineddata') progress(0.24 + (event.progress ?? 0) * 0.12);
+        else if (event.status === 'initializing api') progress(0.36 + (event.progress ?? 0) * 0.06);
+        else if (event.status === 'recognizing text') progress(0.45 + (event.progress ?? 0) * 0.55);
+      },
     });
     if (signal.aborted || canceled) { await worker.terminate(); throw new DOMException('Canceled','AbortError'); }
     await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT, user_defined_dpi: '300', preserve_interword_spaces: '1' });

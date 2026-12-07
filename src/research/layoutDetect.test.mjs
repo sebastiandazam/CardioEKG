@@ -243,3 +243,108 @@ test('GE MUSE / Case 384 (6 rows, below-baseline labels, faint thin Row 1, V1/II
   const snapped = snapBoxToWaveform(gapCrop, structure.bands, structure.bands[1]);
   assert.ok(snapped.top <= structure.bands[1].core && snapped.bottom >= structure.bands[1].core);
 });
+
+test('3-row rapid tachycardia ECG on magenta-pink grid (b > g) stays unified with below-baseline labels and no phantom rhythm strip', () => {
+  const width = 1200;
+  const height = 780;
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = 255; data[i + 1] = 255; data[i + 2] = 255; data[i + 3] = 255;
+  }
+  const paint = (x, y, r, g, b) => {
+    const ix = Math.round(x), iy = Math.round(y);
+    if (ix < 0 || ix >= width || iy < 0 || iy >= height) return;
+    const idx = (iy * width + ix) * 4;
+    data[idx] = r; data[idx + 1] = g; data[idx + 2] = b;
+  };
+  // Draw minor (1mm, b > g light pink) and major (5mm, b > g magenta-pink) grid lines across full sheet
+  for (let y = 0; y < height; y++) {
+    const isMajorY = y % 25 === 0;
+    if (isMajorY || y % 5 === 0) {
+      const [r, g, b] = isMajorY ? [231, 180, 208] : [245, 229, 239];
+      for (let x = 0; x < width; x++) paint(x, y, r, g, b);
+    }
+  }
+  for (let x = 0; x < width; x++) {
+    const isMajorX = x % 25 === 0;
+    if (isMajorX || x % 5 === 0) {
+      const [r, g, b] = isMajorX ? [231, 180, 208] : [245, 229, 239];
+      for (let y = 0; y < height; y++) paint(x, y, r, g, b);
+    }
+  }
+  // Draw 3 rapid tachycardia/flutter rows with tall R-peaks (-52px) and deep S-troughs (+42px) and dark charcoal strokes
+  const rowY = [130, 385, 635];
+  const drawSeg = (x0, y0, x1, y1, color = [58, 52, 56]) => {
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps;
+      const px = x0 + (x1 - x0) * t;
+      const py = y0 + (y1 - y0) * t;
+      for (let dy = -1; dy <= 1; dy++) paint(px, py + dy, color[0], color[1], color[2]);
+    }
+  };
+  for (const base of rowY) {
+    // Lead-change vertical bars at columns 1/4, 2/4, 3/4
+    for (const frac of [.25, .5, .75]) {
+      const bx = 48 + Math.round((width - 96) * frac);
+      drawSeg(bx, base - 30, bx, base + 30);
+    }
+    let prevX = 48;
+    let prevY = base;
+    for (let x = 49; x <= width - 48; x += 2) {
+      const phase = ((x - 48) % 38) / 38;
+      let y = base;
+      if (phase < .14) y = base - 10 * Math.sin(phase / .14 * Math.PI);
+      else if (phase < .22) y = base - 52 * ((phase - .14) / .08);
+      else if (phase < .32) y = base - 52 + 94 * ((phase - .22) / .10);
+      else if (phase < .42) y = base + 42 * (1 - (phase - .32) / .10);
+      else if (phase < .70) y = base - 16 * Math.sin((phase - .42) / .28 * Math.PI);
+      drawSeg(prevX, prevY, x, y);
+      prevX = x;
+      prevY = y;
+    }
+  }
+
+  const structure = analyzeStructure(data, width, height);
+  assert.equal(structure.bands.length, 3, 'rapid tachycardia rows must not shatter or merge across rows');
+  assert.equal(structure.inferredLayout, '4x3');
+
+  // Below-baseline labels sitting around 28%, 61%, 94% in the lower inter-band gaps (no rhythm strip)
+  const labelRowPct = [28, 61, 94];
+  const leadsGrid = [
+    ['I', 'aVR', 'V1', 'V4'],
+    ['II', 'aVL', 'V2', 'V5'],
+    ['III', 'aVF', 'V3', 'V6'],
+  ];
+  const hits = [];
+  leadsGrid.forEach((leadsRow, r) => {
+    leadsRow.forEach((lead, c) => {
+      const x = 6 + c * 23;
+      hits.push({ lead, confidence: 90, left: x, right: x + 2.5, top: labelRowPct[r] - .8, bottom: labelRowPct[r] + .8 });
+    });
+  });
+
+  assert.equal(inferLabelPolarity(structure.bands, hits), 'below');
+  assert.equal(bandIndexForLabel(structure.bands, hits[0], 'below'), 0);
+  assert.equal(bandIndexForLabel(structure.bands, hits[4], 'below'), 1);
+  assert.equal(bandIndexForLabel(structure.bands, hits[8], 'below'), 2);
+
+  const autoResult = analyzeSheet(data, width, height, 'auto');
+  assert.equal(autoResult.layout, '4x3');
+  assert.equal(autoResult.rhythmDetected, false, 'analyzeSheet on 3-row pink ECG reports no rhythm strip');
+
+  const result = cropsFromStructure(structure, 'auto', hits);
+  assert.ok(result);
+  assert.equal(result.layout, '4x3');
+  assert.equal(result.rhythmDetected, false, '3-row sheet must not hallucinate a phantom 4th rhythm strip');
+  assert.ok(result.crops.I.bottom < result.crops.II.top, 'Row 1 does not overlap Row 2');
+  assert.ok(result.crops.II.bottom < result.crops.III.top, 'Row 2 does not overlap Row 3');
+  assert.ok(result.crops.III.top < structure.bands[2].core && result.crops.III.bottom > structure.bands[2].core, 'Row 3 covers band 2');
+  assert.ok(result.crops.I.top <= (rowY[0] - 42) * 100 / height, 'Row 1 covers tall R-peaks');
+  assert.ok(result.crops.I.bottom >= (rowY[0] + 34) * 100 / height, 'Row 1 covers deep S-troughs');
+
+  const sq = locateGridSquare(data, width, height);
+  assert.ok(sq, 'locateGridSquare must detect 5x5 mm square on magenta-pink major grid');
+  assert.ok(Math.abs((sq.right - sq.left) - (25 * 100 / width)) < 0.25, '5mm square width matches 25px spacing');
+  assert.ok(Math.abs((sq.bottom - sq.top) - (25 * 100 / height)) < 0.25, '5mm square height matches 25px spacing');
+});
