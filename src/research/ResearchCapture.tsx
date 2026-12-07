@@ -379,6 +379,7 @@ export function ResearchCapture({
   const copy = researchText[language];
   const [photos, setPhotos] = useState<Photos>({});
   const [sheet, setSheet] = useState<SheetSource | null>(null);
+  const [captureMode, setCaptureMode] = useState<'sheet' | 'individual'>('sheet');
   const [active, setActive] = useState<CaptureLead>('I');
   const [reviewing, setReviewing] = useState(false);
   const [openingDirect, setOpeningDirect] = useState(false);
@@ -580,64 +581,118 @@ export function ResearchCapture({
         setPhotos({});
         onConfirm(result);
       }} />
-      : <>
-        <section className="ecg-r-progress" aria-label={copy.captureProgress}>
-          <div aria-live="polite"><strong>{format === 'partial' ? (language === 'es' ? `${completed} de 12 derivaciones · modo parcial` : `${completed} of 12 leads · partial mode`) : (language === 'es' ? `${completed} de 12 derivaciones` : `${completed} of 12 leads`)}</strong><span>{photos['II-long'] ? copy.readyStrip : copy.optionalStrip}</span></div>
-          <progress max={format === 'partial' ? 1 : 12} value={format === 'partial' ? Math.min(1, completed + (photos['II-long'] ? 1 : 0)) : completed} aria-label={copy.acceptedLeads} />
-        </section>
-        {!batch?.running && <SheetInput initialDocument={initialDocument} language={language} source={sheet} onDigitalCase={handleDigitalCase} onChange={next => {
-          batchController.current?.abort(); setRepair(null);
-          if (!next || next.fingerprint !== sheet?.fingerprint) { setPhotos({}); setBatch(null); setActive('I'); setCalibrationOpen(false); setCalibrationResume(false); }
-          setSheet(next);
-          if (next && sheet && next.fingerprint === sheet.fingerprint) setPhotos(previous => {
-            const updated = { ...previous };
-            if (!next.includeLong || next.disabledLeads?.['II-long']) delete updated['II-long'];
-            for (const lead of sequence) {
-              if (next.disabledLeads?.[lead] || JSON.stringify(next.crops[lead]) !== JSON.stringify(sheet.crops[lead])) delete updated[lead];
-            }
-            return updated;
-          });
-        }} />}
-        {calibrationOpen && sheet ? <PaperCalibration key={sheet.fingerprint} source={sheet} language={language} onCancel={() => setCalibrationOpen(false)} onSave={reference => { const updated = { ...sheet, gridReference: reference }; setCalibrationOpen(false); setSheet(updated); if (calibrationResume) void startBatch(updated); }} /> : sheet?.stage === 'regions' ? <SheetReview source={sheet} language={language} active={active} onSelect={setActive} onCalibrate={() => { setCalibrationResume(false); setCalibrationOpen(true); }} onReconstruct={startBatch} onChange={next => {
-          setSheet(next);
-          setPhotos(previous => {
-            const updated = { ...previous };
-            if (!next.includeLong || next.disabledLeads?.['II-long']) delete updated['II-long'];
-            for (const lead of sequence) {
-              if (next.disabledLeads?.[lead] || JSON.stringify(next.crops[lead]) !== JSON.stringify(sheet.crops[lead])) delete updated[lead];
-            }
-            return updated;
-          });
-        }} /> : <>
-        {sheet && <button type="button" className="ecg-r-secondary" onClick={() => { batchController.current?.abort(); setBatch(previous => previous ? { ...previous, running: false } : null); setRepair(null); setSheet({ ...sheet, stage: 'regions' }); }}>{es ? 'Volver al mapa de derivaciones' : 'Back to lead map'}</button>}
-        {batch && sheet ? <>
-          <BatchPreview photos={photos} failures={batch.failures} running={batch.running} done={batch.done} total={batch.total} includeLong={sheet.includeLong && !sheet.disabledLeads?.['II-long']} language={language} onCalibrate={() => { setRepair(null); setCalibrationResume(true); setCalibrationOpen(true); }} onEdit={lead => { setActive(lead); setRepair(lead); }} />
-          {!batch.running && readyCount >= 1 && !calibrationOpen && <div className="ecg-r-actions">
-            <button type="button" className="ecg-r-primary" disabled={openingDirect} onClick={() => void openInCardioScope()}>
-              {openingDirect ? (es ? 'Abriendo Cardioscopio…' : 'Opening CardioScope…') : (es ? 'Abrir en Cardioscopio' : 'Open in CardioScope')}
+      : !sheet && !batch ? (
+        <>
+          <div className="capture-mode-tabs" role="tablist" aria-label={es ? 'Modo de carga del ECG' : 'ECG upload mode'}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={captureMode === 'sheet'}
+              onClick={() => setCaptureMode('sheet')}
+            >
+              {es ? 'Hoja completa / PDF / Digital' : 'Full sheet / PDF / Digital'}
             </button>
-            <button type="button" className="ecg-r-secondary" disabled={openingDirect} onClick={() => setReviewing(true)}>
-              {es ? 'Revisar compases y detalles' : 'Review calipers and details'}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={captureMode === 'individual'}
+              onClick={() => setCaptureMode('individual')}
+            >
+              {es ? 'Fotos derivación por derivación' : 'Individual lead photos'}
             </button>
+          </div>
+
+          {captureMode === 'sheet' ? (
+            <SheetInput initialDocument={initialDocument} language={language} source={sheet} onDigitalCase={handleDigitalCase} onChange={next => {
+              batchController.current?.abort(); setRepair(null);
+              setPhotos({}); setBatch(null); setActive('I'); setCalibrationOpen(false); setCalibrationResume(false);
+              setSheet(next);
+            }} />
+          ) : (
+            <>
+              <section className="ecg-r-progress" aria-label={copy.captureProgress}>
+                <div aria-live="polite"><strong>{format === 'partial' ? (language === 'es' ? `${completed} de 12 derivaciones · modo parcial` : `${completed} of 12 leads · partial mode`) : (language === 'es' ? `${completed} de 12 derivaciones` : `${completed} of 12 leads`)}</strong><span>{photos['II-long'] ? copy.readyStrip : copy.optionalStrip}</span></div>
+                <progress max={format === 'partial' ? 1 : 12} value={format === 'partial' ? Math.min(1, completed + (photos['II-long'] ? 1 : 0)) : completed} aria-label={copy.acceptedLeads} />
+              </section>
+              <nav className="ecg-r-leads" aria-label={copy.leads}>
+                {sequence.map((lead) => <button key={lead} type="button" aria-pressed={active === lead}
+                  aria-label={`${leadName(lead, language)}${photos[lead] ? `, ${copy.accepted}` : ''}`} onClick={() => setActive(lead)}>
+                  {leadName(lead, language)} {photos[lead] && <span aria-hidden="true">✓</span>}
+                </button>)}
+              </nav>
+              <div ref={repairPanel} tabIndex={-1} className="ecg-repair-panel">
+                <PhotoInput key={`${active}:individual`} language={language} lead={active} current={photos[active]}
+                  fingerprints={sequence.filter((item) => item !== active).flatMap((item) => photos[item]?.fingerprint ?? [])}
+                  onAccept={accept} onRemove={() => setPhotos({ ...photos, [active]: undefined })} />
+              </div>
+              {readyCount >= 1 && (
+                <div className="ecg-r-actions ecg-r-footer">
+                  <button className="ecg-r-primary" type="button" disabled={calibrationOpen || openingDirect}
+                    onClick={() => void openInCardioScope()}>{openingDirect ? (es ? 'Abriendo Cardioscopio…' : 'Opening CardioScope…') : (es ? 'Abrir en Cardioscopio' : 'Open in CardioScope')}</button>
+                  <button className="ecg-r-secondary" type="button" disabled={calibrationOpen || openingDirect}
+                    onClick={() => setReviewing(true)}>{es ? 'Revisar compases y detalles' : 'Review calipers and details'}</button>
+                </div>
+              )}
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          {!batch?.running && <SheetInput initialDocument={initialDocument} language={language} source={sheet} onDigitalCase={handleDigitalCase} onChange={next => {
+            batchController.current?.abort(); setRepair(null);
+            if (!next) { setCaptureMode('individual'); }
+            if (!next || next.fingerprint !== sheet?.fingerprint) { setPhotos({}); setBatch(null); setActive('I'); setCalibrationOpen(false); setCalibrationResume(false); }
+            setSheet(next);
+            if (next && sheet && next.fingerprint === sheet.fingerprint) setPhotos(previous => {
+              const updated = { ...previous };
+              if (!next.includeLong || next.disabledLeads?.['II-long']) delete updated['II-long'];
+              for (const lead of sequence) {
+                if (next.disabledLeads?.[lead] || JSON.stringify(next.crops[lead]) !== JSON.stringify(sheet.crops[lead])) delete updated[lead];
+              }
+              return updated;
+            });
+          }} />}
+          {calibrationOpen && sheet ? <PaperCalibration key={sheet.fingerprint} source={sheet} language={language} onCancel={() => setCalibrationOpen(false)} onSave={reference => { const updated = { ...sheet, gridReference: reference }; setCalibrationOpen(false); setSheet(updated); if (calibrationResume) void startBatch(updated); }} /> : sheet?.stage === 'regions' ? <SheetReview source={sheet} language={language} active={active} onSelect={setActive} onCalibrate={() => { setCalibrationResume(false); setCalibrationOpen(true); }} onReconstruct={startBatch} onChange={next => {
+            setSheet(next);
+            setPhotos(previous => {
+              const updated = { ...previous };
+              if (!next.includeLong || next.disabledLeads?.['II-long']) delete updated['II-long'];
+              for (const lead of sequence) {
+                if (next.disabledLeads?.[lead] || JSON.stringify(next.crops[lead]) !== JSON.stringify(sheet.crops[lead])) delete updated[lead];
+              }
+              return updated;
+            });
+          }} /> : <>
+            {sheet && <button type="button" className="ecg-r-secondary" onClick={() => { batchController.current?.abort(); setBatch(previous => previous ? { ...previous, running: false } : null); setRepair(null); setSheet({ ...sheet, stage: 'regions' }); }}>{es ? 'Volver al mapa de derivaciones' : 'Back to lead map'}</button>}
+            {batch && sheet ? <>
+              <BatchPreview photos={photos} failures={batch.failures} running={batch.running} done={batch.done} total={batch.total} includeLong={sheet.includeLong && !sheet.disabledLeads?.['II-long']} language={language} onCalibrate={() => { setRepair(null); setCalibrationResume(true); setCalibrationOpen(true); }} onEdit={lead => { setActive(lead); setRepair(lead); }} />
+              {!batch.running && readyCount >= 1 && !calibrationOpen && <div className="ecg-r-actions">
+                <button type="button" className="ecg-r-primary" disabled={openingDirect} onClick={() => void openInCardioScope()}>
+                  {openingDirect ? (es ? 'Abriendo Cardioscopio…' : 'Opening CardioScope…') : (es ? 'Abrir en Cardioscopio' : 'Open in CardioScope')}
+                </button>
+                <button type="button" className="ecg-r-secondary" disabled={openingDirect} onClick={() => setReviewing(true)}>
+                  {es ? 'Revisar compases y detalles' : 'Review calipers and details'}
+                </button>
+              </div>}
+              {sheet.includeLong && !sheet.disabledLeads?.['II-long'] && batch.failures['II-long'] && !batch.running && <button type="button" className="ecg-r-secondary" onClick={() => { setSheet({ ...sheet, includeLong: false }); setPhotos(previous => ({ ...previous, 'II-long': undefined })); setBatch({ ...batch, failures: { ...batch.failures, 'II-long': undefined } }); if (repair === 'II-long') setRepair(null); }}>{es ? 'Omitir la tira larga opcional' : 'Omit optional long strip'}</button>}
+            </> : <nav className="ecg-r-leads" aria-label={copy.leads}>
+              {sequence.map((lead) => <button key={lead} type="button" aria-pressed={active === lead}
+                aria-label={`${leadName(lead, language)}${photos[lead] ? `, ${copy.accepted}` : ''}`} onClick={() => setActive(lead)}>
+                {leadName(lead, language)} {photos[lead] && <span aria-hidden="true">✓</span>}
+              </button>)}
+            </nav>}
+            {(!batch || repair) && <div ref={repairPanel} tabIndex={-1} className="ecg-repair-panel">{batch?.failures[active] && <p className="ecg-r-error" role="alert">{researchMessage(batch.failures[active]!.code, language)}</p>}<PhotoInput key={`${active}:${sheet?.revision ?? 0}`} sheet={sheet ? { file: sheet.file, fingerprint: sheet.fingerprint, crop: sheet.crops[active], speed: sheet.speed, gain: sheet.gain, reference: sheet.gridReference, automaticReference: sheet.automaticGrid } : undefined} language={language} initialDraft={batch?.failures[active]?.draft} lead={active} current={photos[active]}
+              fingerprints={sequence.filter((item) => item !== active).flatMap((item) => photos[item]?.fingerprint ?? [])}
+              onAccept={accept} onRemove={() => setPhotos({ ...photos, [active]: undefined })} /></div>}
+            {repair && <button type="button" className="ecg-r-quiet" onClick={() => setRepair(null)}>{es ? 'Volver a todos los trazados' : 'Back to all tracings'}</button>}
+          </>}
+          {!(batch && sheet && !batch.running && readyCount >= 1) && readyCount >= 1 && <div className="ecg-r-actions ecg-r-footer">
+            <button className="ecg-r-primary" type="button" disabled={sheet?.stage === 'regions' || !!batch?.running || calibrationOpen || openingDirect}
+              onClick={() => void openInCardioScope()}>{openingDirect ? (es ? 'Abriendo Cardioscopio…' : 'Opening CardioScope…') : (es ? 'Abrir en Cardioscopio' : 'Open in CardioScope')}</button>
+            <button className="ecg-r-secondary" type="button" disabled={sheet?.stage === 'regions' || !!batch?.running || calibrationOpen || openingDirect}
+              onClick={() => setReviewing(true)}>{es ? 'Revisar compases y detalles' : 'Review calipers and details'}</button>
           </div>}
-          {sheet.includeLong && !sheet.disabledLeads?.['II-long'] && batch.failures['II-long'] && !batch.running && <button type="button" className="ecg-r-secondary" onClick={() => { setSheet({ ...sheet, includeLong: false }); setPhotos(previous => ({ ...previous, 'II-long': undefined })); setBatch({ ...batch, failures: { ...batch.failures, 'II-long': undefined } }); if (repair === 'II-long') setRepair(null); }}>{es ? 'Omitir la tira larga opcional' : 'Omit optional long strip'}</button>}
-        </> : <nav className="ecg-r-leads" aria-label={copy.leads}>
-          {sequence.map((lead) => <button key={lead} type="button" aria-pressed={active === lead}
-            aria-label={`${leadName(lead, language)}${photos[lead] ? `, ${copy.accepted}` : ''}`} onClick={() => setActive(lead)}>
-            {leadName(lead, language)} {photos[lead] && <span aria-hidden="true">✓</span>}
-          </button>)}
-        </nav>}
-        {(!batch || repair) && <div ref={repairPanel} tabIndex={-1} className="ecg-repair-panel">{batch?.failures[active] && <p className="ecg-r-error" role="alert">{researchMessage(batch.failures[active]!.code, language)}</p>}<PhotoInput key={`${active}:${sheet?.revision ?? 0}`} sheet={sheet ? { file: sheet.file, fingerprint: sheet.fingerprint, crop: sheet.crops[active], speed: sheet.speed, gain: sheet.gain, reference: sheet.gridReference, automaticReference: sheet.automaticGrid } : undefined} language={language} initialDraft={batch?.failures[active]?.draft} lead={active} current={photos[active]}
-          fingerprints={sequence.filter((item) => item !== active).flatMap((item) => photos[item]?.fingerprint ?? [])}
-          onAccept={accept} onRemove={() => setPhotos({ ...photos, [active]: undefined })} /></div>}
-        {repair && <button type="button" className="ecg-r-quiet" onClick={() => setRepair(null)}>{es ? 'Volver a todos los trazados' : 'Back to all tracings'}</button>}
-        </>}
-        {!(batch && sheet && !batch.running && readyCount >= 1) && <div className="ecg-r-actions ecg-r-footer">
-          <button className="ecg-r-primary" type="button" disabled={sheet?.stage === 'regions' || readyCount < 1 || !!batch?.running || calibrationOpen || openingDirect}
-            onClick={() => void openInCardioScope()}>{openingDirect ? (es ? 'Abriendo Cardioscopio…' : 'Opening CardioScope…') : (es ? 'Abrir en Cardioscopio' : 'Open in CardioScope')}</button>
-          <button className="ecg-r-secondary" type="button" disabled={sheet?.stage === 'regions' || readyCount < 1 || !!batch?.running || calibrationOpen || openingDirect}
-            onClick={() => setReviewing(true)}>{es ? 'Revisar compases y detalles' : 'Review calipers and details'}</button>
-        </div>}
-      </>}
+        </>
+      )}
   </section>;
 }

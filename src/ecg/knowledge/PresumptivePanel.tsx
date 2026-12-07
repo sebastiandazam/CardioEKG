@@ -264,6 +264,7 @@ function EntityCard({
 export function PresumptivePanel({ result, language }: { result: PresumptiveSummary; language: 'es' | 'en' }) {
   const es = language === 'es';
   const [rankingMode, setRankingMode] = useState<'ecg-only' | 'context-weighted'>('ecg-only');
+  const [showOthers, setShowOthers] = useState(false);
   const remainingDifferentials = result.differentials.filter(d => !result.competing.some(c => c.id === d.id));
   const indeterminate = result.resolution === 'insufficient-to-differentiate' && result.competing.length > 0;
   const showSynthesisBanner =
@@ -526,16 +527,27 @@ export function PresumptivePanel({ result, language }: { result: PresumptiveSumm
       )}
 
       {rankingMode === 'ecg-only' && remainingDifferentials.length > 0 && (
-        <details className="presumptive-section">
-          <summary>
-            {es ? `Otras posibilidades del diferencial (${remainingDifferentials.length})` : `Additional differentials (${remainingDifferentials.length})`}
-          </summary>
-          <div className="presumptive-grid">
-            {remainingDifferentials.map(e => (
-              <EntityCard key={e.id} entity={e} language={language} />
-            ))}
-          </div>
-        </details>
+        <section className="presumptive-section presumptive-others">
+          <button
+            type="button"
+            className="presumptive-others-toggle"
+            aria-expanded={showOthers}
+            onClick={() => setShowOthers(prev => !prev)}
+          >
+            <span>
+              {es
+                ? `Otras posibilidades del diferencial (${remainingDifferentials.length})`
+                : `Additional differentials (${remainingDifferentials.length})`}
+            </span>
+          </button>
+          {showOthers && (
+            <div className="presumptive-grid">
+              {remainingDifferentials.map(e => (
+                <EntityCard key={e.id} entity={e} language={language} />
+              ))}
+            </div>
+          )}
+        </section>
       )}
 
       {result.cannotExclude.length > 0 && (
