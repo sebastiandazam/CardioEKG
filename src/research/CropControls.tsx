@@ -11,10 +11,10 @@ export function useImageZoom(initial=100) {
  }
  return {zoom,setZoom:changeZoom,scroll};
 }
-export function ZoomButtons({zoom,onChange,es}:{zoom:number;onChange:(value:number)=>void;es:boolean}) {
+export function ZoomButtons({zoom,onChange,es,compact}:{compact?:boolean;zoom:number;onChange:(value:number)=>void;es:boolean}) {
  return <div className="ecg-touch-zoom" role="group" aria-label={es?'Zoom de la imagen':'Image zoom'}>
  <button type="button" disabled={zoom<=100} onClick={()=>onChange(Math.max(100,zoom-25))} aria-label={es?'Alejar':'Zoom out'}>−</button>
- <output aria-live="polite">{zoom}%</output>
+ {!compact&&<output aria-live="polite">{zoom}%</output>}
  <button type="button" disabled={zoom>=400} onClick={()=>onChange(Math.min(400,zoom+25))} aria-label={es?'Acercar':'Zoom in'}>+</button>
  <button type="button" onClick={()=>onChange(100)}>{es?'Encajar':'Fit'}</button></div>;
 }

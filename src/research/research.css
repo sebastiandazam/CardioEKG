@@ -532,3 +532,16 @@
 .reading-pending{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 .reading-pending button{border:1px solid #a76a57;border-radius:8px;padding:7px 12px;background:white;color:#732840;cursor:pointer}
 .reading-pending button[aria-pressed=true]{color:white;background:#822342}
+.simple-review .ecg-sheet-sidebar {background:#fff;box-shadow:0 8px 24px #5810290a;border:1px solid #ead9df;gap:16px;padding:20px;border-radius:18px}
+.simple-review .review-parameters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.simple-review .review-parameters label {font-size:.88rem;display:grid;gap:6px;color:#5c3a43;font-weight:600}
+.simple-review .review-parameters select {width:100%;min-width:0;padding:10px 6px;border:1px solid #d9c3cc;border-radius:9px;background:white;color:#381723;font:inherit}
+.simple-review .review-confirm {display:flex;align-items:flex-start;gap:10px;font-size:.94rem;line-height:1.45;border-top:1px solid #ead9df;padding-top:15px}
+.simple-review .review-confirm input {accent-color:#8e183d;width:20px;height:20px;flex:none;margin:1px 0}
+.simple-review .grid-check {color:#7c123b;border-color:#d39aaa;width:100%}
+.simple-review .review-alert {color:#713d18;background:#fff5e7;border-radius:9px;padding:10px;line-height:1.45}
+.simple-review .ecg-sheet-sidebar p:empty {display:none}
+.simple-review .ecg-lead-chips {display:flex;flex-wrap:wrap;gap:6px}
+.simple-review .ecg-lead-chips button {min-width:42px;flex:1 0 auto}
+.simple-review .ecg-sheet-toolbar {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+@media(max-width:900px){.ecg-sheet-review.simple-review {grid-template-columns:1fr}.simple-review .ecg-sheet-sidebar {position:static}}

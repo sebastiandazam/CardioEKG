@@ -510,6 +510,7 @@ export function ResearchCapture({
   }
 
   async function startBatch(source: SheetSource) {
+    if (!source.gridReference) {setCalibrationResume(false); setCalibrationOpen(true); return;}
     batchController.current?.abort();
     const control = new AbortController(); batchController.current = control;
     const allTarget: CaptureLead[] = source.includeLong ? [...leads, 'II-long'] : [...leads];
@@ -519,20 +520,12 @@ export function ResearchCapture({
     const retained: Photos = {};
     for (const lead of selected) {
       const photo = photos[lead];
-      if (photo && JSON.stringify(photo.sourceCrop) === JSON.stringify(source.crops[lead]) && photo.result.speed === (source.calibrationByLead?.[lead]?.speed ?? source.speed) && photo.result.gain === (source.calibrationByLead?.[lead]?.gain ?? source.gain)) retained[lead] = photo;
+      if (photo && photo.calibrationKey===JSON.stringify(source.gridReference) && photo.fingerprint===source.fingerprint+":"+lead && JSON.stringify(photo.sourceCrop) === JSON.stringify(source.crops[lead]) && photo.result.speed === (source.calibrationByLead?.[lead]?.speed ?? source.speed) && photo.result.gain === (source.calibrationByLead?.[lead]?.gain ?? source.gain)) retained[lead] = photo;
     }
     setPhotos(retained); setSheet({ ...source, stage: 'capture' }); setRepair(null);
     setBatch({ running: true, done: 0, total: selected.length, failures: {} });
-    let automaticGrid = source.automaticGrid;
-    if (!source.gridReference && !automaticGrid) {
-      try {
-        const response = await runWorker({ kind: 'paper-grid', photo: source.file, paper: source.paper ?? { left: 0, right: 100, top: 0, bottom: 100 } }, control.signal);
-        if (control.signal.aborted) return;
-        if (response.kind === 'paper-grid' && response.reference) { automaticGrid = response.reference; setSheet(previous => previous ? { ...previous, automaticGrid } : previous); }
-      } catch { if (control.signal.aborted) return; }
-    }
     const errors: Partial<Record<CaptureLead, BatchFailure>> = {};
-    await reconstructSheet({ file: source.file, fingerprint: source.fingerprint, crops, speed: source.speed, gain: source.gain, calibrationByLead: source.calibrationByLead, reference: source.gridReference, automaticReference: automaticGrid }, retained, control.signal, runWorker, (result, done, total) => {
+    await reconstructSheet({ file: source.file, fingerprint: source.fingerprint, crops, speed: source.speed, gain: source.gain, calibrationByLead: source.calibrationByLead, reference: source.gridReference }, retained, control.signal, runWorker, (result, done, total) => {
       if (control.signal.aborted) return;
       if (result.status === 'failed') errors[result.lead] = result.failure;
       if (result.status === 'ready') setPhotos(previous => ({ ...previous, [result.lead]: result.photo }));
@@ -616,9 +609,7 @@ export function ResearchCapture({
                 setCalibrationResume(false);
                 setCalibrationOpen(false);
               }
-              const merged = next && sheet && next.fingerprint === sheet.fingerprint && sheet.gridReference && !next.gridReference
-                ? { ...next, gridReference: sheet.gridReference }
-                : next;
+              const merged = next;
               setSheet(merged);
               if (merged && sheet && merged.fingerprint === sheet.fingerprint) setPhotos(previous => {
                 const updated = { ...previous };
@@ -672,7 +663,7 @@ export function ResearchCapture({
               return updated;
             });
           }} /> : <>
-            {sheet && <button type="button" className="ecg-r-secondary" onClick={() => { batchController.current?.abort(); setBatch(previous => previous ? { ...previous, running: false } : null); setRepair(null); setSheet({ ...sheet, stage: 'regions' }); }}>{es ? 'Volver al mapa de derivaciones' : 'Back to lead map'}</button>}
+            {sheet && <button type="button" className="ecg-r-secondary" onClick={() => { batchController.current?.abort(); setBatch(previous => previous ? { ...previous, running: false } : null); setRepair(null); setSheet({ ...sheet, stage: 'regions', automaticGrid:sheet.gridReference??sheet.automaticGrid, gridReference:undefined, calibrationByLead:undefined,confirmed:{} }); }}>{es ? 'Volver al mapa de derivaciones' : 'Back to lead map'}</button>}
             {batch && sheet ? <>
               <BatchPreview photos={photos} failures={batch.failures} running={batch.running} done={batch.done} total={batch.total} includeLong={sheet.includeLong && !sheet.disabledLeads?.['II-long']} language={language} onCalibrate={() => { setRepair(null); setCalibrationResume(true); setCalibrationOpen(true); }} onEdit={lead => { setActive(lead); setRepair(lead); }} />
               {!batch.running && readyCount >= 1 && !calibrationOpen && !repair && <div className="ecg-r-actions ecg-r-footer">

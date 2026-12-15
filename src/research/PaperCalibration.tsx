@@ -1,7 +1,7 @@
 import {ReferenceLoupe} from './ReferenceLoupe';
 import {referenceCorners,resizeReference} from './reference';
 import type {ReferenceCorner} from './reference';
-import {CropControls,ZoomButtons,useImageZoom} from './CropControls';
+import {ZoomButtons,useImageZoom} from './CropControls';
 import {useRef,useState} from 'react';
 import type {PointerEvent} from 'react';
 import type {Crop} from './digitize';
@@ -15,7 +15,7 @@ export function PaperCalibration({source,language,onSave,onCancel}:{source:Sheet
  const es=language==='es',view=source.paper??{left:0,right:100,top:0,bottom:100};
  const w=view.right-view.left,h=view.bottom-view.top;
  const [box,setBox]=useState<Crop>(source.gridReference??source.automaticGrid??source.gridHint??(source.regionsLocated?{left:source.crops.I.left,right:source.crops.I.left+w*.025,top:source.crops.I.top,bottom:source.crops.I.top+w*.025*source.imageWidth/source.imageHeight}:{left:view.left+w*.1,right:view.left+w*.125,top:view.top+h*.15,bottom:view.top+h*.2}));
- const [confirmed,setConfirmed]=useState(false);
+
  const {zoom,setZoom,scroll}=useImageZoom(100);
  const [corner,setCorner]=useState<ReferenceCorner>('bottom-right');
  const [floatingSide,setFloatingSide]=useState<'left'|'right'|null>(null);
@@ -25,7 +25,7 @@ export function PaperCalibration({source,language,onSave,onCancel}:{source:Sheet
  const display=cropInViewport(box,view);
  const widthPx=(box.right-box.left)*source.imageWidth/100,heightPx=(box.bottom-box.top)*source.imageHeight/100;
  const valid=widthPx>=6&&heightPx>=6;
- function change(next:Crop){setBox(next);setConfirmed(false);}
+ function change(next:Crop){setBox(next);}
  function point(event:PointerEvent){const r=frame.current!.getBoundingClientRect();return pointFromViewport(Math.max(0,Math.min(100,100*(event.clientX-r.left)/r.width)),Math.max(0,Math.min(100,100*(event.clientY-r.top)/r.height)),view);}
  function start(event:PointerEvent,mode:'move'|ReferenceCorner) {
   if(!event.isPrimary||event.button!==0)return;event.stopPropagation();event.preventDefault();setFloatingSide(event.clientX<window.innerWidth/2?'right':'left');if(mode!=='move')setCorner(mode);const p=point(event);drag.current={...p,box,mode};frame.current?.setPointerCapture(event.pointerId);
@@ -36,10 +36,9 @@ export function PaperCalibration({source,language,onSave,onCancel}:{source:Sheet
   else change(resizeReference(from.box,from.mode,p.x-from.x,p.y-from.y,view));
  }
  return <section className="ecg-paper-calibration ecg-r-photo" aria-label={es?'Calibrar todo el papel una vez':'Calibrate the paper once'}>
-  <h2>{!source.gridReference?(es?'Paso 1 obligatorio: calibra el papel (5 × 5 mm)':'Step 1 required: calibrate paper (5 × 5 mm)'):(es?'Una referencia para todas las derivaciones':'One reference for all leads')}</h2>
-  <p>{es?'Encaja el recuadro azul en un cuadro grande de la cuadrícula: 5 × 5 mm (cinco cuadros pequeños por lado). Arrastra el recuadro azul o sus 4 esquinas directamente; desliza fuera para mover la hoja.':'Fit the blue box to one large grid square: 5 × 5 mm (five small squares per side). Drag the blue box or its 4 corners directly; swipe outside to pan the sheet.'}</p>
-  <p className="ecg-r-muted">{es?'Usa la cuadrícula, no la altura de una onda. La lupa debajo muestra el detalle de la esquina activa.':'Use the grid, not the height of a waveform. The magnifier below shows the active corner in detail.'}</p>
-  <ZoomButtons zoom={zoom} onChange={setZoom} es={es}/>
+  <h2>{es?'Verifica la cuadrícula':'Verify the grid'}</h2>
+  <p>{es?'Arrastra el recuadro azul y ajusta sus esquinas hasta cubrir cinco cuadros pequeños por lado.':'Drag the blue box and adjust its corners to cover five small squares per side.'}</p>
+  <ZoomButtons zoom={zoom} onChange={setZoom} es={es} compact/>
   <div ref={scroll} className="ecg-sheet-scroll"><div ref={frame} className="ecg-grid-ruler-frame is-unified" style={{width:`${zoom}%`,aspectRatio:`${source.imageWidth*w}/${source.imageHeight*h}`}}
    onPointerMove={motion} onPointerUp={event=>{if(!event.isPrimary)return;motion(event);drag.current=null;setFloatingSide(null);}} onPointerCancel={()=>{drag.current=null;setFloatingSide(null);}}>
    {url&&<img src={url} alt={es?'Papel del ECG para medir un cuadro de 5 mm':'ECG paper for measuring a 5 mm square'} draggable={false}/>}
@@ -50,10 +49,7 @@ export function PaperCalibration({source,language,onSave,onCancel}:{source:Sheet
    </div>
   </div></div>
   <ReferenceLoupe floatingSide={floatingSide} url={url} box={display} width={source.imageWidth*w/100} height={source.imageHeight*h/100} corner={corner} onCorner={setCorner} es={es}/>
-  <CropControls crop={box} onChange={change} es={es}/>
-  <details><summary>{es?'Ajuste preciso con teclado':'Precise keyboard adjustment'}</summary><div className="ecg-r-fields">{(['left','top','right','bottom'] as const).map((edge,index)=><label key={edge}>{(es?['Izquierda','Arriba','Derecha','Abajo']:['Left','Top','Right','Bottom'])[index]} (%)<input type="number" step=".01" value={Number(box[edge].toFixed(3))} onChange={e=>{const value=e.target.valueAsNumber;if(!Number.isFinite(value))return;const next={...box,[edge]:Math.max(0,Math.min(100,value))};if(next.right>next.left&&next.bottom>next.top)change(next);}}/></label>)}</div></details>
   {!valid&&<p role="status">{es?'Amplía la referencia hasta un cuadro grande completo.':'Expand the reference to one complete large square.'}</p>}
-  <label className="ecg-r-check"><input type="checkbox" disabled={!valid} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{es?'Confirmo que el recuadro azul cubre exactamente 5 × 5 mm de la cuadrícula.':'I confirm that the blue box covers exactly 5 × 5 mm of the grid.'}</label>
-  <div className="ecg-r-actions"><button type="button" className="ecg-r-primary" disabled={!confirmed||!valid} onClick={()=>onSave(box)}>{es?'Confirmar papel y continuar':'Confirm paper & continue'}</button>{source.gridReference&&<button type="button" className="ecg-r-secondary" onClick={onCancel}>{es?'Volver sin cambiar la escala':'Go back without changing scale'}</button>}</div>
+  <div className="ecg-r-actions"><button type="button" className="ecg-r-primary" disabled={!valid} onClick={()=>onSave(box)}>{es?'Confirmar cuadrícula de 5 × 5 mm':'Confirm 5 × 5 mm grid'}</button><button type="button" className="ecg-r-secondary" onClick={onCancel}>{es?'Volver':'Back'}</button></div>
  </section>;
 }

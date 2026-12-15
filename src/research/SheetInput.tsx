@@ -119,7 +119,7 @@ export function SheetInput({ language, source, onChange, initialDocument, onDigi
         rhythmCandidates: initialRhythmCandidates,
         revision: ++revision.current, confirmed: {}, evidence: {},
         speed: previous?.speed ?? 25, gain: previous?.gain ?? 10,
-        gridReference: previous?.gridReference, automaticGrid: previous?.automaticGrid, gridHint: detection.gridHint,
+        gridReference: undefined, automaticGrid: previous?.gridReference ?? previous?.automaticGrid, gridHint: detection.gridHint,
         skewDegrees: detection.skewDegrees, layoutAmbiguous: detection.layoutAmbiguous, includeLong: detection.rhythmDetected,
         stage: 'regions', ocrStatus: 'working', ocrProgress: 0,
       };
@@ -176,6 +176,7 @@ export function SheetInput({ language, source, onChange, initialDocument, onDigi
   }
 
   return <section className="ecg-r-photo">
+    {!source && <>
     <h2>{es ? 'Subir el ECG completo' : 'Upload the full ECG'}</h2>
     <p>{es ? 'Sube una imagen, elige una página PDF o carga un ECG digital (JSON, CSV/TSV, WFDB o XML). La app procesa todo en tu dispositivo sin enviar archivos fuera.' : 'Upload an image, choose a PDF page, or load a digital ECG (JSON, CSV/TSV, WFDB, or XML). All processing runs locally on your device.'}</p>
     <p className="ecg-r-muted" role="note">
@@ -186,13 +187,14 @@ export function SheetInput({ language, source, onChange, initialDocument, onDigi
     <div className="ecg-r-fields"><label>{es ? 'Distribución de las derivaciones' : 'Lead layout'}
       <select value={layout} disabled={busy} onChange={e => {
         const next = e.target.value as LayoutChoice; setLayout(next);
-        if (source) void load(source.file, next);
+
       }}>
         <option value="auto">{es ? 'Detectar automáticamente' : 'Detect automatically'}</option>
         <option value="4x3">{es ? '4 columnas × 3 filas' : '4 columns × 3 rows'} · I / aVR / V1 / V4</option>
         <option value="2x6">{es ? '2 columnas × 6 filas' : '2 columns × 6 rows'} · I / V1</option>
       </select>
     </label></div>
+    </>}
     <div className="ecg-r-actions">
       <DocumentPicker
         language={language}
