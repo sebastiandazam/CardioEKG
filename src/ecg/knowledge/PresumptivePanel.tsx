@@ -1,3 +1,4 @@
+import { Terms } from '../../terms/context'
 import { useState } from 'react';
 import { referenceReviewLabel } from './referenceReview';
 import type { PresumptiveEntity, PresumptiveSummary } from './index';
@@ -86,7 +87,7 @@ function EntityCard({
       <header>
         <div>
           {roleLabel && <span className="presumptive-role-kicker">{roleLabel}</span>}
-          <h4>{entity.name[language]}</h4>
+          <h4><Terms>{entity.name[language]}</Terms></h4>
         </div>
         <span className="presumptive-tags">
           <span className={`tag urgency-${entity.urgency}`}>{urgencyName[language][entity.urgency]}</span>
@@ -98,7 +99,7 @@ function EntityCard({
           <strong>{es ? 'Hallazgos a favor' : 'Supporting findings'}</strong>
           <ul>
             {supporting.map((c, i) => (
-              <li key={i}>{c[language]}</li>
+              <li key={i}><Terms>{c[language]}</Terms></li>
             ))}
           </ul>
         </div>
@@ -109,7 +110,7 @@ function EntityCard({
           <strong>{es ? 'Por confirmar / descartar' : 'To confirm / rule out'}</strong>
           <ul>
             {toVerify.map((c, i) => (
-              <li key={i}>{c[language]}</li>
+              <li key={i}><Terms>{c[language]}</Terms></li>
             ))}
           </ul>
         </div>
@@ -118,7 +119,7 @@ function EntityCard({
       {entity.nextSteps && (
         <p className="presumptive-next">
           <strong>{es ? 'Conducta sugerida: ' : 'Suggested step: '}</strong>
-          {entity.nextSteps[language]}
+          <Terms>{entity.nextSteps[language]}</Terms>
         </p>
       )}
 
@@ -130,7 +131,7 @@ function EntityCard({
           <p className="presumptive-meta">
             {es ? 'Ponderación: ' : 'Weight basis: '}
             {evidenceName[language][entity.evidence]} · {strengthName[language][entity.strength]}
-            {entity.limitations ? ` · ${entity.limitations[language]}` : ''}
+            {entity.limitations && <> · <Terms>{entity.limitations[language]}</Terms></>}
           </p>
           <p className="presumptive-meta">
             {es ? 'Los criterios pueden estar correlacionados. La suma se usa para ordenar las hipótesis. No estima la probabilidad individual de enfermedad. Los factores heurísticos son internos.' : 'Criteria can be correlated. The score ranks hypotheses and does not estimate individual disease probability. Heuristic weights are internal.'}
@@ -150,7 +151,7 @@ function EntityCard({
                 <tbody>
                   {trace.map((entry, idx) => (
                     <tr key={`${entry.id}-${idx}`}>
-                      <td>{entry.text[language]}</td>
+                      <td><Terms>{entry.text[language]}</Terms></td>
                       <td>
                         <span className={`trace-outcome is-${entry.outcome}`}>
                           {traceOutcomeName[language][entry.outcome]}
@@ -293,7 +294,7 @@ export function PresumptivePanel({ result, language }: { result: PresumptiveSumm
         <div className={`presumptive-synthesis is-${result.resolution}`} role="region" aria-label={es ? 'Puntos clave para diferenciar' : 'Key differentiation points'}>
           {result.baseRhythm && (
             <p className="presumptive-synthesis-meta">
-              <strong>{es ? 'Ritmo de base:' : 'Baseline rhythm:'}</strong> {result.baseRhythm.name[language]}
+              <strong>{es ? 'Ritmo de base:' : 'Baseline rhythm:'}</strong> <Terms>{result.baseRhythm.name[language]}</Terms>
             </p>
           )}
           {result.discriminatingMissingInputs.length > 0 && (
@@ -302,7 +303,7 @@ export function PresumptivePanel({ result, language }: { result: PresumptiveSumm
               <ul className="presumptive-missing-rank">
                 {result.discriminatingMissingInputs.slice(0, 3).map(item => (
                   <li key={item.key}>
-                    <strong>{item.label[language]}:</strong> {item.whyUseful[language]}
+                    <strong><Terms>{item.label[language]}</Terms>:</strong> <Terms>{item.whyUseful[language]}</Terms>
                   </li>
                 ))}
               </ul>
@@ -462,8 +463,8 @@ export function PresumptivePanel({ result, language }: { result: PresumptiveSumm
           <ul className="presumptive-cannot">
             {result.cannotExclude.map(e => (
               <li key={e.id}>
-                <strong>{e.name[language]}</strong> — {es ? 'falta: ' : 'missing: '}
-                {e.missing.slice(0, 2).map(m => m[language]).join('; ') || (es ? 'criterios clínicos' : 'clinical criteria')}
+                <strong><Terms>{e.name[language]}</Terms></strong> — {es ? 'falta: ' : 'missing: '}
+                <Terms>{e.missing.slice(0, 2).map(m => m[language]).join('; ') || (es ? 'criterios clínicos' : 'clinical criteria')}</Terms>
               </li>
             ))}
           </ul>

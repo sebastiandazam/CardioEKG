@@ -6,14 +6,9 @@ import type { DifferentialResolution, DiscriminatingInput } from './differential
 import { buildFeatures, presumptiveDiagnosis } from './engine';
 import type { EntityResult, KnowledgeBase, Reference, WeightTraceEntry } from './engine';
 export type { WeightTraceEntry } from './engine';
-import rhythm from './kb/rhythm.json';
-import conduction from './kb/conduction.json';
-import chamber from './kb/chamber.json';
-import ischemia from './kb/ischemia.json';
-import repolarization from './kb/repolarization.json';
-
+import { knowledgeDomains } from './domains';
 /** Literature knowledge base: one file per domain (see docs/base-de-conocimiento.md). */
-const files = [rhythm, conduction, chamber, ischemia, repolarization] as unknown as (KnowledgeBase & { domain: string })[];
+const files = knowledgeDomains as unknown as (KnowledgeBase & { domain: string })[];
 export const knowledgeBase: KnowledgeBase = {
   entities: files.flatMap(file => file.entities.map(e => ({ ...e, domain: file.domain }))),
   references: files.flatMap(file => file.references).filter((r, i, all) => all.findIndex(o => o.id === r.id) === i),

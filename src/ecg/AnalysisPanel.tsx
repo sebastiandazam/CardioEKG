@@ -243,7 +243,7 @@ export function AnalysisPanel({
                 <strong>{es ? 'Prioridad de revisión clínica' : 'Clinical review priority'}</strong>
                 <ul>
                   {analysis.warnings.map((w, i) => (
-                    <li key={i}>{w[language]}</li>
+                    <li key={i}><Terms>{w[language]}</Terms></li>
                   ))}
                 </ul>
               </div>
@@ -253,7 +253,7 @@ export function AnalysisPanel({
               <div className="screening-body">
                 <div className={`screening-triage is-${screening.triage.level}`} role="note">
                   <div className="screening-triage-head">
-                    <strong>{screening.triage.label[language]}</strong>
+                    <strong><Terms>{screening.triage.label[language]}</Terms></strong>
                     <p>
                       <Terms>{screening.triage.rationale[language]}</Terms>
                     </p>
@@ -290,9 +290,9 @@ export function AnalysisPanel({
                         <tbody>
                           {screening.articulatedComparison.map(item => (
                             <tr key={item.parameter}>
-                              <th scope="row">{item.label[language]}</th>
-                              <td className="screening-num">{item.observed[language]}</td>
-                              <td>{item.guidelineCutoff[language]}</td>
+                              <th scope="row"><Terms>{item.label[language]}</Terms></th>
+                              <td className="screening-num"><Terms>{item.observed[language]}</Terms></td>
+                              <td><Terms>{item.guidelineCutoff[language]}</Terms></td>
                               <td>
                                 <span className={`status-chip is-${item.status}`}>{statusLabels[item.status]}</span>
                               </td>
@@ -320,7 +320,7 @@ export function AnalysisPanel({
                             </h4>
                             <span className={`screening-risk risk-${scale.riskLevel}`}>
                               {scale.score !== null && scale.maxScore !== null ? `${scale.score}/${scale.maxScore} · ` : ''}
-                              {scale.riskLabel[language]}
+                              <Terms>{scale.riskLabel[language]}</Terms>
                             </span>
                           </header>
                           <ul className="screening-criteria">
@@ -328,8 +328,8 @@ export function AnalysisPanel({
                               <li key={i} className={`crit-${c.status}`}>
                                 <span aria-hidden="true">{c.status === 'met' ? '✓' : c.status === 'not-met' ? '·' : '?'}</span>{' '}
                                 <span>
-                                  {c.label[language]}
-                                  {c.detail ? ` (${c.detail[language]})` : ''}
+                                  <Terms>{c.label[language]}</Terms>
+                                  {c.detail && <> (<Terms>{c.detail[language]}</Terms>)</>}
                                 </span>
                               </li>
                             ))}
@@ -340,7 +340,7 @@ export function AnalysisPanel({
                           {scale.missingInputs.length > 0 && (
                             <p className="screening-missing">
                               <strong>{es ? 'Completar en cama: ' : 'Verify at bedside: '}</strong>
-                              {scale.missingInputs.map(m => m[language]).join('; ')}
+                              <Terms>{scale.missingInputs.map(m => m[language]).join('; ')}</Terms>
                             </p>
                           )}
                           <small className="screening-cite">{scale.citation}</small>
@@ -366,14 +366,14 @@ export function AnalysisPanel({
                             </h4>
                             <span className={`screening-risk risk-${scale.riskLevel}`}>
                               {scale.score !== null && scale.maxScore !== null ? `${scale.score}/${scale.maxScore} · ` : ''}
-                              {scale.riskLabel[language]}
+                              <Terms>{scale.riskLabel[language]}</Terms>
                             </span>
                           </header>
                           <p className="screening-rec">
                             <Terms>{scale.recommendation[language]}</Terms>
                           </p>
                           {scale.missingInputs.length > 0 && (
-                            <p className="screening-missing">{scale.missingInputs.map(m => m[language]).join('; ')}</p>
+                            <p className="screening-missing"><Terms>{scale.missingInputs.map(m => m[language]).join('; ')}</Terms></p>
                           )}
                           <small className="screening-cite">{scale.citation}</small>
                         </article>
@@ -393,7 +393,7 @@ export function AnalysisPanel({
                   <div className="analysis-findings">
                     {analysis.findings.map(f => (
                       <article key={f.id}>
-                        <h3>{f.label[language]}</h3>
+                        <h3><Terms>{f.label[language]}</Terms></h3>
                         <ConfidenceBadge value={f.confidence} language={language} />
                         <ul>
                           {f.evidence.map((v, i) => (
@@ -416,7 +416,7 @@ export function AnalysisPanel({
             <dl>
               {analysis.systematic.sections.map(s => (
                 <div key={s.id}>
-                  <dt>{s.title[language]}</dt>
+                  <dt><Terms>{s.title[language]}</Terms></dt>
                   {s.statements.map((statement, i) => (
                     <dd key={i} className={`reading-${statement.status}${statement.urgent ? ' is-urgent' : ''}`}>
                       <span className="reading-status">
@@ -433,7 +433,7 @@ export function AnalysisPanel({
                         <small>
                           {' '}
                           {es ? 'Criterio: ' : 'Criterion: '}
-                          {statement.criterion[language]}
+                          <Terms>{statement.criterion[language]}</Terms>
                         </small>
                       )}
                     </dd>
@@ -452,7 +452,7 @@ export function AnalysisPanel({
             <div className="analysis-findings">
               {analysis.findings.map(f => (
                 <article key={f.id}>
-                  <h3>{f.label[language]}</h3>
+                  <h3><Terms>{f.label[language]}</Terms></h3>
                   <ConfidenceBadge value={f.confidence} language={language} />
                   <ul>
                     {f.evidence.map((v, i) => (
@@ -462,7 +462,7 @@ export function AnalysisPanel({
                     ))}
                   </ul>
                   {f.limitations.length > 0 && (
-                    <p className="analysis-muted">{f.limitations.map(v => v[language]).join(' ')}</p>
+                    <p className="analysis-muted"><Terms>{f.limitations.map(v => v[language]).join(' ')}</Terms></p>
                   )}
                   <p>
                     {f.referenceIds.map(id => {
@@ -487,11 +487,11 @@ export function AnalysisPanel({
               {analysis.leads.map(l => (
                 <article key={l.lead} className={`lead-analysis is-${l.status}`}>
                   <h3>
-                    {l.lead} <small>{l.summary[language]}</small>
+                    {l.lead} <small><Terms>{l.summary[language]}</Terms></small>
                   </h3>
                   <ul>
                     {l.observations.map((v, i) => (
-                      <li key={i}>{text(v, language)}</li>
+                      <li key={i}><Terms>{text(v, language)}</Terms></li>
                     ))}
                   </ul>
                   <ConfidenceBadge value={l.confidence} language={language} />
@@ -508,15 +508,15 @@ export function AnalysisPanel({
             </h3>
             <ul>
               {[...analysis.differential, ...analysis.limitations].map((v, i) => (
-                <li key={i}>{v[language]}</li>
+                <li key={i}><Terms>{v[language]}</Terms></li>
               ))}
             </ul>
             <p>
               <strong>{es ? 'Reconstrucción: ' : 'Reconstruction: '}</strong>
-              {analysis.reconstructionConfidence.explanation[language]}
+              <Terms>{analysis.reconstructionConfidence.explanation[language]}</Terms>
             </p>
-            <p>{analysis.axisContext[language]}</p>
-            <p>{analysis.clinicalUse[language]}</p>
+            <p><Terms>{analysis.axisContext[language]}</Terms></p>
+            <p><Terms>{analysis.clinicalUse[language]}</Terms></p>
             <p>
               {es ? 'Versión del análisis' : 'Analysis version'}: {analysis.algorithmVersion}
             </p>

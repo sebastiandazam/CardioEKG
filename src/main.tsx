@@ -1,3 +1,4 @@
+import { GlossarySearch } from './terms/GlossarySearch'
 import { version as appVersion } from '../package.json'
 import {PreexcitationPanel} from './ecg/PreexcitationPanel';
 import {ClinicalDisclaimer} from './ClinicalDisclaimer';
@@ -408,12 +409,12 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
     </section>}
     {studyMeta && (!quizMode || quizRevealed) && <section className="card educational-reference">
       {attempt && <p><strong>{language==="es"?"Mi lectura":"My interpretation"}</strong> · {attempt}</p>}<h2>{studyMeta.source.toUpperCase()} · {studyMeta.recordId}</h2>
-      <p><strong>{studyMeta.title[language]}</strong></p>
-      <p>{studyMeta.summary[language]}</p>
-      {studyMeta.teachingPoints[language]?.length > 0 && <ul>{studyMeta.teachingPoints[language].map((pt, i) => <li key={i}>{pt}</li>)}</ul>}
+      <p><strong><Terms>{studyMeta.title[language]}</Terms></strong></p>
+      <p><Terms>{studyMeta.summary[language]}</Terms></p>
+      {studyMeta.teachingPoints[language]?.length > 0 && <ul>{studyMeta.teachingPoints[language].map((pt, i) => <li key={i}><Terms>{pt}</Terms></li>)}</ul>}
       <a href={studyMeta.sourceUrl} target="_blank" rel="noreferrer">{studyMeta.attribution[language]}</a>
     </section>}
-    {item.educationalReference && !maskQuiz && <section className="card educational-reference"><h2>{language === 'es' ? 'Referencia docente de Wave-Maven' : 'Wave-Maven teaching reference'} · {item.educationalReference.caseId}</h2><p><strong>{item.educationalReference.diagnosis[language]}</strong></p><p>{language === 'es' ? 'Diagnóstico publicado por la fuente. Se muestra separado de las medidas y de la impresión calculadas por CardioEKG.' : 'Diagnosis published by the source. Displayed separately from CardioEKG measurements and computed impression.'}</p><a href={item.educationalReference.sourceUrl} target="_blank" rel="noreferrer">{item.educationalReference.attribution}</a></section>}
+    {item.educationalReference && !maskQuiz && <section className="card educational-reference"><h2>{language === 'es' ? 'Referencia docente de Wave-Maven' : 'Wave-Maven teaching reference'} · {item.educationalReference.caseId}</h2><p><strong><Terms>{item.educationalReference.diagnosis[language]}</Terms></strong></p><p>{language === 'es' ? 'Diagnóstico publicado por la fuente. Se muestra separado de las medidas y de la impresión calculadas por CardioEKG.' : 'Diagnosis published by the source. Displayed separately from CardioEKG measurements and computed impression.'}</p><a href={item.educationalReference.sourceUrl} target="_blank" rel="noreferrer">{item.educationalReference.attribution}</a></section>}
 
     <ClinicalDisclaimer language={language}/>
     <PythonStatus state={pythonState} language={language} compact/>
@@ -477,12 +478,13 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
           {pythonState.status === 'ready' && <Management item={item} analysis={analysis}/>}
         </div>}
 
+        {!maskQuiz && <GlossarySearch/>}
         {!maskQuiz && pythonState.result && <aside className="card math24">
           <CrossCheck item={item} data={resolved} es={language==='es'}/>
           <strong>{language==='es'?'Qué comprobar en el trazado':'Check on the tracing'}</strong>
           <p>{language==='es'?'Referencia de ritmo':'Rhythm reference'} · {pythonState.result.quality.referenceLead} · {language==='es'?'P evaluable para PR en':'P evaluable for PR in'} {pythonState.result.quality.pDetectedLeads} {language==='es'?'derivaciones':'leads'}</p>
-          {pythonState.result.quality.irregular&&<p>{language==='es'?'Comprueba los RR y las ondas P. La irregularidad también puede deberse a extrasístoles, ruido o detecciones dobles.':'Verify RR and P waves. Ectopy, noise or double detections can also explain irregularity.'}</p>}
-          <p>{language==='es'?'Revisa PR, duración y forma del QRS en I, V1 y V6. Las pruebas detectaron omisiones de bloqueos AV y de rama. Una lectura automática sin alertas no los descarta.':'Check PR, QRS width and morphology in I, V1 and V6. Testing found missed AV and bundle branch blocks. An automated reading without alerts cannot exclude them.'}</p>
+          {pythonState.result.quality.irregular&&<p><Terms>{language==='es'?'Comprueba los RR y las ondas P. La irregularidad también puede deberse a extrasístoles, ruido o detecciones dobles.':'Verify RR and P waves. Ectopy, noise or double detections can also explain irregularity.'}</Terms></p>}
+          <p><Terms>{language==='es'?'Revisa PR, duración y forma del QRS en I, V1 y V6. Las pruebas detectaron omisiones de bloqueos AV y de rama. Una lectura automática sin alertas no los descarta.':'Check PR, QRS width and morphology in I, V1 and V6. Testing found missed AV and bundle branch blocks. An automated reading without alerts cannot exclude them.'}</Terms></p>
         </aside>}
         {!maskQuiz && pythonState.result && <FormulaReview data={resolved} regular={pythonState.result.quality.irregular===false && pythonState.result.derived.qtcFridericiaMs!=null} es={language==='es'}/>}
         <section className="card waveform-card" aria-label={copy.waveform}>
@@ -565,6 +567,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
           <p className="card tab-pending" role="status">{language === 'es' ? 'El motor está calculando las medidas. El análisis diferencial y las escalas aparecerán al completarse.' : 'The engine is calculating measurements. Differential analysis and scales will appear when complete.'}</p>
         ) : (
           <div className="viewer-diagnosis-stack">
+            <GlossarySearch/>
             <AnalysisPanel
               analysis={analysis}
               language={language}
@@ -666,8 +669,8 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
         {!localMode && <section className="card compare24">
         <h2>{language==='es'?'Comparar lecturas':'Compare readings'}</h2>
         <p>{language==='es'?'Revisa primero los datos sin revelar la hipótesis local. Contrasta después cada respuesta con las derivaciones y las fuentes. El acuerdo entre modelos no confirma un diagnóstico.':'Review data without the local hypothesis first. Check each answer against the leads and sources. Agreement does not confirm a diagnosis.'}</p>
-        <details><summary>CardioEKG</summary>{analysis.presumptive?.summary[language]??analysis.impression[language]}</details>
-        {Object.entries({...reviews,...(externalEvidence?.text?{OpenEvidence:externalEvidence.text}:{})}).map(([model,text])=><details key={model}><summary>{model}</summary><p style={{whiteSpace:'pre-wrap'}}>{text}</p></details>)}
+        <details><summary>CardioEKG</summary><Terms>{analysis.presumptive?.summary[language]??analysis.impression[language]}</Terms></details>
+        {Object.entries({...reviews,...(externalEvidence?.text?{OpenEvidence:externalEvidence.text}:{})}).map(([model,text])=><details key={model}><summary>{model}</summary><p style={{whiteSpace:'pre-wrap'}}><Terms>{text}</Terms></p></details>)}
         <textarea rows={3} placeholder={language==='es'?'Anota discrepancias, datos faltantes y referencias por comprobar…':'Note discrepancies, missing data and sources to check…'} aria-label={language==='es'?'Notas de contraste':'Comparison notes'}/>
         </section>}
         <Evidence key={item.id} localMode={localMode} analysis={analysis} context={context} externalEvidence={externalEvidence} onExternalEvidence={setExternalEvidence} recordingContext={recordingContext}/>

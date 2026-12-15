@@ -8,7 +8,7 @@ const copy = {
   en: { close: 'Close definition', source: 'View source' },
 }
 
-function Definition({ text, entry, language }: {
+export function Definition({ text, entry, language }: {
   text: string
   entry: NonNullable<TermSegment['entry']>
   language: EvidenceLanguage
@@ -17,7 +17,7 @@ function Definition({ text, entry, language }: {
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLSpanElement>(null)
   const [open, setOpen] = useState(false)
-  const linkedSources = entry.sourceIds
+  const linkedSources = entry.citation ? [entry.citation] : entry.sourceIds
     .map(sourceId => getEvidence(language).sources.find(item => item.id === sourceId))
     .filter((item): item is NonNullable<typeof item> => Boolean(item))
 
@@ -72,6 +72,7 @@ function Definition({ text, entry, language }: {
             aria-label={copy[language].close}>&times;</button>
         </span>
         <span className="technical-term-description">{entry.definition}</span>
+        {entry.caveat && <span className="technical-term-caveat">{entry.caveat}</span>}
         {linkedSources.map(src => (
           <a key={src.id} className="technical-term-source" href={src.url} target="_blank" rel="noreferrer">{src.name} ↗</a>
         ))}
@@ -86,7 +87,7 @@ export const TechnicalText = memo(function TechnicalText({ children, language, e
   enabled?: boolean
 }) {
   if (!enabled) return children
-  return technicalSegments(children, language, { deduplicate: true }).map((segment, index) =>
+  return technicalSegments(children, language).map((segment, index) =>
     segment.entry
       ? <Definition key={`${language}-${index}-${segment.text}`} text={segment.text} entry={segment.entry} language={language}/>
       : segment.text,

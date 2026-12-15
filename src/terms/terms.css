@@ -67,3 +67,14 @@
 }
 
 .technical-term-close:hover { background: #f8e6d9; }
+.glossary-search {background:#fffcfb;border:1px solid #ead9df;border-radius:14px;padding:14px 18px;color:#502337}
+.glossary-search summary {cursor:pointer;font-weight:650;color:#89173e}
+.glossary-search input {font:inherit;border:1px solid #be9eab;border-radius:10px;width:100%;padding:10px 12px}
+.glossary-search p {font-size:.9rem;line-height:1.5;margin:.65rem 0}
+.glossary-search ul {list-style:none;padding:0;max-height:16rem;overflow:auto;margin:0}
+.glossary-search li {padding:9px 2px;border-top:1px solid #ead9df}
+.glossary-search a {color:#89173e}
+.technical-term-caveat {display:block;font-size:.84rem;margin-top:.55rem;color:#694233}
+.technical-term-definition .technical-term-source {display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+.technical-term-trigger {text-decoration-color:currentColor;overflow-wrap:anywhere}
+@media print {.glossary-search,.technical-term-definition {display:none!important}.technical-term-trigger {text-decoration:none}}
