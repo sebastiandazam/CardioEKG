@@ -20,7 +20,14 @@ test('unconfigured provider components render actionable status and manual evide
  const code=buildSync({stdin:{contents:"export {BioDigitalPanel} from './src/integrations/BioDigital';export {OpenEvidencePanel} from './src/integrations/OpenEvidence';",resolveDir:process.cwd()},bundle:true,write:false,platform:'node',format:'cjs',jsx:'automatic',packages:'external',define:{'import.meta.env':'{}'}}).outputFiles[0].text;
  const m={exports:{}};new Function('require','module','exports',code)(createRequire(import.meta.url),m,m.exports);const require=createRequire(import.meta.url),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
  for(const Component of [m.exports.BioDigitalPanel,m.exports.OpenEvidencePanel]){const html=renderToStaticMarkup(React.createElement(Component,{language:'es',onChange:()=>{}}));assert.ok(!html.includes('<iframe'),'iframe loads only after click');assert.ok(!html.includes('<script'));}
- const html=renderToStaticMarkup(React.createElement(m.exports.OpenEvidencePanel,{language:'en',onChange:()=>{}}));assert.ok(html.includes('manually pasted'));assert.ok(html.includes('Ask OpenEvidence here'));assert.ok(html.includes('<textarea'));
+ const props={language:'en',prompt:'Example ECG prompt',onChange:()=>{}};
+ const html=renderToStaticMarkup(React.createElement(m.exports.OpenEvidencePanel,props));
+ assert.ok(html.includes('manually pasted'));
+ assert.ok(html.includes('https://www.openevidence.com/'));
+ assert.ok(html.indexOf('Example ECG prompt')<html.indexOf('Keep an OpenEvidence response'));
+ const local=renderToStaticMarkup(React.createElement(m.exports.OpenEvidencePanel,{...props,localMode:true,onChange:undefined}));
+ assert.ok(local.includes('Example ECG prompt'));
+ assert.doesNotMatch(local, /openevidence\.com|<iframe|Keep an OpenEvidence response/);
 });
 
 test('a bundled Wave-Maven ECG enters the existing local image workflow with independent source context',async()=>{

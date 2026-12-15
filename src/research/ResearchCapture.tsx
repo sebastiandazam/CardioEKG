@@ -510,11 +510,6 @@ export function ResearchCapture({
   }
 
   async function startBatch(source: SheetSource) {
-    if (!source.gridReference) {
-      setCalibrationResume(true);
-      setCalibrationOpen(true);
-      return;
-    }
     batchController.current?.abort();
     const control = new AbortController(); batchController.current = control;
     const allTarget: CaptureLead[] = source.includeLong ? [...leads, 'II-long'] : [...leads];
@@ -619,7 +614,7 @@ export function ResearchCapture({
                 setBatch(null);
                 setActive('I');
                 setCalibrationResume(false);
-                setCalibrationOpen(Boolean(next && !next.gridReference));
+                setCalibrationOpen(false);
               }
               const merged = next && sheet && next.fingerprint === sheet.fingerprint && sheet.gridReference && !next.gridReference
                 ? { ...next, gridReference: sheet.gridReference }
@@ -657,9 +652,9 @@ export function ResearchCapture({
                 {readyCount >= 1 && (
                   <div className="ecg-r-actions ecg-r-footer">
                     <button className="ecg-r-primary" type="button" disabled={calibrationOpen || openingDirect}
-                      onClick={() => void openInCardioScope()}>{openingDirect ? (es ? 'Abriendo Cardioscopio…' : 'Opening CardioScope…') : (es ? 'Abrir en Cardioscopio' : 'Open in CardioScope')}</button>
+                      onClick={() => void openInCardioScope()}>{openingDirect ? (es ? 'Abriendo visor…' : 'Opening viewer…') : (es ? 'Abrir visor' : 'Open viewer')}</button>
                     <button className="ecg-r-secondary" type="button" disabled={calibrationOpen || openingDirect}
-                      onClick={() => setReviewing(true)}>{es ? 'Revisar compases y detalles' : 'Review calipers and details'}</button>
+                      onClick={() => setReviewing(true)}>{es ? 'Revisar mediciones' : 'Review measurements'}</button>
                   </div>
                 )}
               </>
@@ -680,12 +675,12 @@ export function ResearchCapture({
             {sheet && <button type="button" className="ecg-r-secondary" onClick={() => { batchController.current?.abort(); setBatch(previous => previous ? { ...previous, running: false } : null); setRepair(null); setSheet({ ...sheet, stage: 'regions' }); }}>{es ? 'Volver al mapa de derivaciones' : 'Back to lead map'}</button>}
             {batch && sheet ? <>
               <BatchPreview photos={photos} failures={batch.failures} running={batch.running} done={batch.done} total={batch.total} includeLong={sheet.includeLong && !sheet.disabledLeads?.['II-long']} language={language} onCalibrate={() => { setRepair(null); setCalibrationResume(true); setCalibrationOpen(true); }} onEdit={lead => { setActive(lead); setRepair(lead); }} />
-              {!batch.running && readyCount >= 1 && !calibrationOpen && <div className="ecg-r-actions">
+              {!batch.running && readyCount >= 1 && !calibrationOpen && !repair && <div className="ecg-r-actions ecg-r-footer">
                 <button type="button" className="ecg-r-primary" disabled={openingDirect} onClick={() => void openInCardioScope()}>
-                  {openingDirect ? (es ? 'Abriendo Cardioscopio…' : 'Opening CardioScope…') : (es ? 'Abrir en Cardioscopio' : 'Open in CardioScope')}
+                  {openingDirect ? (es ? 'Abriendo visor…' : 'Opening viewer…') : (es ? 'Abrir visor' : 'Open viewer')}
                 </button>
                 <button type="button" className="ecg-r-secondary" disabled={openingDirect} onClick={() => setReviewing(true)}>
-                  {es ? 'Revisar compases y detalles' : 'Review calipers and details'}
+                  {es ? 'Revisar mediciones' : 'Review measurements'}
                 </button>
               </div>}
               {sheet.includeLong && !sheet.disabledLeads?.['II-long'] && batch.failures['II-long'] && !batch.running && <button type="button" className="ecg-r-secondary" onClick={() => { setSheet({ ...sheet, includeLong: false }); setPhotos(previous => ({ ...previous, 'II-long': undefined })); setBatch({ ...batch, failures: { ...batch.failures, 'II-long': undefined } }); if (repair === 'II-long') setRepair(null); }}>{es ? 'Omitir la tira larga opcional' : 'Omit optional long strip'}</button>}
@@ -695,16 +690,15 @@ export function ResearchCapture({
                 {leadName(lead, language)} {photos[lead] && <span aria-hidden="true">✓</span>}
               </button>)}
             </nav>}
-            {(!batch || repair) && <div ref={repairPanel} tabIndex={-1} className="ecg-repair-panel">{batch?.failures[active] && <p className="ecg-r-error" role="alert">{researchMessage(batch.failures[active]!.code, language)}</p>}<PhotoInput key={`${active}:${sheet?.revision ?? 0}`} sheet={sheet ? { file: sheet.file, fingerprint: sheet.fingerprint, crop: sheet.crops[active], speed: sheet.speed, gain: sheet.gain, reference: sheet.gridReference, automaticReference: sheet.automaticGrid } : undefined} language={language} initialDraft={batch?.failures[active]?.draft} lead={active} current={photos[active]}
+            {(!batch || repair) && <div ref={repairPanel} tabIndex={-1} className="ecg-repair-panel">{repair && <button type="button" className="ecg-r-quiet" onClick={() => setRepair(null)}>{es ? 'Volver a los trazados' : 'Back to tracings'}</button>}{batch?.failures[active] && <p className="ecg-r-error" role="alert">{researchMessage(batch.failures[active]!.code, language)}</p>}<PhotoInput key={`${active}:${sheet?.revision ?? 0}`} sheet={sheet ? { file: sheet.file, fingerprint: sheet.fingerprint, crop: sheet.crops[active], speed: sheet.speed, gain: sheet.gain, reference: sheet.gridReference, automaticReference: sheet.automaticGrid } : undefined} language={language} initialDraft={batch?.failures[active]?.draft} lead={active} current={photos[active]}
               fingerprints={sequence.filter((item) => item !== active).flatMap((item) => photos[item]?.fingerprint ?? [])}
               onAccept={accept} onRemove={() => setPhotos({ ...photos, [active]: undefined })} /></div>}
-            {repair && <button type="button" className="ecg-r-quiet" onClick={() => setRepair(null)}>{es ? 'Volver a todos los trazados' : 'Back to all tracings'}</button>}
           </>}
           {!(batch && sheet && !batch.running && readyCount >= 1) && readyCount >= 1 && <div className="ecg-r-actions ecg-r-footer">
             <button className="ecg-r-primary" type="button" disabled={sheet?.stage === 'regions' || !!batch?.running || calibrationOpen || openingDirect}
-              onClick={() => void openInCardioScope()}>{openingDirect ? (es ? 'Abriendo Cardioscopio…' : 'Opening CardioScope…') : (es ? 'Abrir en Cardioscopio' : 'Open in CardioScope')}</button>
+              onClick={() => void openInCardioScope()}>{openingDirect ? (es ? 'Abriendo visor…' : 'Opening viewer…') : (es ? 'Abrir visor' : 'Open viewer')}</button>
             <button className="ecg-r-secondary" type="button" disabled={sheet?.stage === 'regions' || !!batch?.running || calibrationOpen || openingDirect}
-              onClick={() => setReviewing(true)}>{es ? 'Revisar compases y detalles' : 'Review calipers and details'}</button>
+              onClick={() => setReviewing(true)}>{es ? 'Revisar mediciones' : 'Review measurements'}</button>
           </div>}
         </>
       )}

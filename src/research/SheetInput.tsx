@@ -125,9 +125,9 @@ export function SheetInput({ language, source, onChange, initialDocument, onDigi
       if (!detection.paper) { emit({ ...initial, ocrStatus: 'failed' }); return; }
       try {
         const { hits, calibration } = await recognizeLeadLabels(file, control.signal, progress => {
-          if (!control.signal.aborted && currentSource.current?.fingerprint === fingerprint) emit({ ...currentSource.current, ocrProgress: progress });
+          if (!control.signal.aborted && currentSource.current?.fingerprint === fingerprint && currentSource.current.ocrStatus === 'working') emit({ ...currentSource.current, ocrProgress: progress });
         }, detection.paper);
-        if (control.signal.aborted || currentSource.current?.fingerprint !== fingerprint) return;
+        if (control.signal.aborted || currentSource.current?.fingerprint !== fingerprint || currentSource.current.ocrStatus !== 'working') return;
         // Labels re-anchor the regions on the bands read from the sheet; without bands, only identities are swapped.
         const paper = detection.paper;
         const structured = detection.structure && detection.structure.bands.length
@@ -156,7 +156,7 @@ export function SheetInput({ language, source, onChange, initialDocument, onDigi
         // Printed "25 mm/s, 10 mm/mV" sets speed and gain unless the user already chose them for this file.
         emit({ ...currentSource.current, ...refined, ...(calibration.speed && !previous ? { speed: calibration.speed } : {}), ...(calibration.gain && !previous ? { gain: calibration.gain } : {}), printedCalibration: calibration, confirmed: {}, ocrStatus: 'ready', ocrProgress: 1, revision: ++revision.current });
       } catch {
-        if (!control.signal.aborted && currentSource.current?.fingerprint === fingerprint) emit({ ...currentSource.current, ocrStatus: 'failed' });
+        if (!control.signal.aborted && currentSource.current?.fingerprint === fingerprint && currentSource.current.ocrStatus === 'working') emit({ ...currentSource.current, ocrStatus: 'failed' });
       }
     } catch (caught) {
       if (control.signal.aborted) return;

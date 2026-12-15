@@ -333,6 +333,9 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
           ? (es ? 'Leyendo etiquetas con IA local… ' : 'Reading labels with local AI… ') + Math.round(source.ocrProgress * 100) + '%'
           : source.ocrStatus === 'failed' ? (es ? 'No se pudieron leer las etiquetas. Las zonas por posición siguen disponibles.' : 'Could not read labels. Positional suggestions remain available.')
             : (es ? 'Etiquetas leídas: ' : 'Labels read: ') + leads.filter(lead => source.evidence[lead]?.method === 'ocr').length + '/12'}</p>
+        {source.ocrStatus === 'working' && <button type="button" className="ecg-r-quiet" onClick={() => onChange({ ...source, ocrStatus: 'failed' })}>
+          {es ? 'Continuar sin leer las etiquetas' : 'Continue without reading labels'}
+        </button>}
         <button type="button" className="ecg-r-primary ecg-reconstruct-cta" disabled={!canAdvance} onClick={() => reconstruct(bulkConfirmation ? { ...source, confirmed: Object.fromEntries(enabledVisible.map(lead => [lead, true])) } : source)}>
           {bulkConfirmation ? (es ? 'Aceptar todos y reconstruir' : 'Accept all and reconstruct') : (es ? 'Reconstruir zonas confirmadas' : 'Reconstruct confirmed regions')}
         </button>

@@ -312,9 +312,9 @@ export function Heart3D({ language, finding, phase, progress, playing, axisDeg,a
     <div className="heart3d-tabs" role="group" aria-label={copy.layer}>
       {views.map((mode, index) => <button key={mode} type="button" aria-pressed={view === mode} onClick={() => { setView(mode); setSelected('') }}>{copy.modes[index]}</button>)}
     </div>
-    <label className="heart3d-picker">{language==='es'?'Atlas anatómico':'Anatomical atlas'}
+    {view !== 'axis' && <label className="heart3d-picker">{language==='es'?'Atlas anatómico':'Anatomical atlas'}
       <select value={anatomySource} disabled={loading} onChange={e=>{void loadAtlas(e.target.value as 'hra'|'atlas')}}><option value="atlas">{language==='es'?'Heart Atlas · modelo principal':'Heart Atlas · main model'}</option><option value="hra">{language==='es'?'HRA · miocardio, tabique y válvulas':'HRA · myocardium, septum and valves'}</option></select>
-    </label>
+    </label>}
     <div className="heart3d-stage" ref={frame}>
       <canvas
         ref={canvasRef} hidden={view === 'axis' || !interactive} tabIndex={interactive && view !== 'axis' ? 0 : -1}
@@ -347,15 +347,19 @@ export function Heart3D({ language, finding, phase, progress, playing, axisDeg,a
           </span>
         </div>
       )}
-      {view !== 'axis' && interactive && <div className="heart3d-camera" aria-label={copy.label}>
-        <button type="button" title={copy.anterior} aria-label={copy.anterior} onClick={() => setCamera(home)}>A</button>
-        <button type="button" title={copy.posterior} aria-label={copy.posterior} onClick={() => setCamera({ ...home, yaw: Math.PI })}>P</button>
-        <button type="button" title={copy.left} aria-label={copy.left} onClick={() => setCamera({ ...home, yaw: Math.PI / 2 })}>L</button>
-        <button type="button" title={copy.farther} aria-label={copy.farther} onClick={() => zoom(-0.15)}>−</button>
-        <button type="button" title={copy.closer} aria-label={copy.closer} onClick={() => zoom(0.15)}>+</button>
-      </div>}
     </div>
-    {view !== 'axis' && interactive && <details className="heart3d-more"><summary>{language==='es'?'Controles del modelo':'Model controls'}</summary>
+    {view !== 'axis' && interactive && <div className="heart3d-camera" role="group" aria-label={language === 'es' ? 'Orientación y zoom' : 'Orientation and zoom'}>
+      <div className="heart3d-angles">
+        <button type="button" onClick={() => setCamera(home)}>{copy.anterior}</button>
+        <button type="button" onClick={() => setCamera({ ...home, yaw: Math.PI })}>{copy.posterior}</button>
+        <button type="button" onClick={() => setCamera({ ...home, yaw: Math.PI / 2 })}>{copy.left}</button>
+      </div>
+      <div className="heart3d-zoom">
+        <button type="button" aria-label={copy.farther} onClick={() => zoom(-0.15)}>−</button>
+        <button type="button" aria-label={copy.closer} onClick={() => zoom(0.15)}>+</button>
+      </div>
+    </div>}
+    {view !== 'axis' && interactive && <details className="heart3d-more"><summary>{language==='es'?'Estructuras, etiquetas y cortes':'Structures, labels and sections'}</summary>
       <p className="heart3d-hint">{copy.hint} {labels&&(language==='es'?'Pulsa un nombre sobre el modelo para seleccionar esa estructura. D e I señalan la derecha e izquierda anatómicas; el ápex marca la punta ventricular.':'Tap a name on the model to select that structure. R and L show anatomical right and left; the apex marks the ventricular tip.')}</p>
       <label className="heart3d-picker">{copy.structure}
         <select value={selected} onChange={event => setSelected(event.target.value)}>

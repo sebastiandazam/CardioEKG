@@ -1,6 +1,5 @@
 import type { ClinicalContext } from '../ecg/context';
 
-export const HIPAA_ONLY_MODE = true as const;
 
 const EMAIL_RE = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const SSN_RE = /\b\d{3}-\d{2}-\d{4}\b/g;

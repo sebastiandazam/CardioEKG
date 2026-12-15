@@ -506,3 +506,23 @@
 }
 
 
+
+.ecg-r-shell, .ecg-r-photo, .ecg-r-review, .ecg-batch-preview, .ecg-repair-panel {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.ecg-r-photo, .ecg-r-review { grid-template-columns: minmax(0, 1fr); }
+.ecg-r-actions > *, .ecg-batch-card > * {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.ecg-r-actions button, .ecg-batch-card button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ecg-r-calibration-settings > summary { cursor: pointer; font-weight: 650; }
+.ecg-r-calibration-settings > fieldset { min-inline-size: 0; margin: .65rem 0 0; }
+@media (max-width: 600px) {
+  .ecg-r-footer > button { flex: 1 1 100%; }
+  .ecg-r-shell .ecg-r-fields { grid-template-columns: minmax(0, 1fr); }
+}

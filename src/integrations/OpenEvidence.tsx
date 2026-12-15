@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { openEvidenceUrl } from '../evidence';
 import { evidenceCitations, makeEvidenceNote } from './evidenceNote';
 import type { ExternalEvidenceNote } from './evidenceNote';
@@ -8,123 +8,46 @@ export function OpenEvidencePanel({
   value,
   onChange,
   prompt,
+  localMode = false,
 }: {
   prompt?: string;
+  localMode?: boolean;
   language: 'es' | 'en';
   value?: ExternalEvidenceNote;
   onChange?: (note: ExternalEvidenceNote | undefined) => void;
 }) {
   const es = language === 'es';
-  const [open, setOpen] = useState(false);
-  const [showPrompt, setShowPrompt] = useState(false);
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    setOpen(true);
-  }, []);
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   async function copy() {
     if (!prompt) return;
     try {
       await navigator.clipboard.writeText(prompt);
-      setCopied(true);
+      setCopyStatus('copied');
     } catch {
-      setCopied(false);
+      setCopyStatus('failed');
     }
   }
 
-  async function launch() {
-    await copy();
-    setOpen(true);
-  }
-
   return (
-    <section className="official-integration oe-embed" aria-label="OpenEvidence">
-      <header className="oe-header">
-        <div>
-          <h3>OpenEvidence</h3>
-          <p className="oe-subtitle">
-            {es ? 'Consulta clínica basada en evidencia' : 'Evidence-based clinical reference'}
-          </p>
-        </div>
-      </header>
-
-      <ol className="oe-steps">
-        <li>{es ? '1. Pulsa «Consultar» o copia la pregunta' : '1. Click “Ask” or copy the question'}</li>
-        <li>{es ? '2. Pégala en OpenEvidence' : '2. Paste it into OpenEvidence'}</li>
-        <li>{es ? '3. Guarda la respuesta abajo para el informe' : '3. Save the answer below for the report'}</li>
-      </ol>
-
-      <div className="oe-actions">
-        <button type="button" className="button button--primary" onClick={() => void launch()}>
-          {es ? 'Consultar OpenEvidence aquí' : 'Ask OpenEvidence here'}
-        </button>
-        {prompt && (
-          <button type="button" className="button button--subtle" onClick={() => void copy()}>
-            {copied ? (es ? 'Pregunta copiada ✓' : 'Question copied ✓') : (es ? 'Copiar pregunta' : 'Copy question')}
+    <section className="card oe-card" aria-label={es ? 'Resumen del ECG' : 'ECG summary'}>
+      <h2>{localMode ? (es ? 'Resumen del ECG' : 'ECG summary') : (es ? 'Resumen OpenEvidence' : 'OpenEvidence summary')}</h2>
+      {prompt && <div className="oe-prompt-box">
+        <div className="oe-actions">
+          <button type="button" className="button button--primary" onClick={() => void copy()}>
+            {es ? 'Copiar prompt' : 'Copy prompt'}
           </button>
-        )}
-        <a className="button button--subtle" href={openEvidenceUrl} target="_blank" rel="noopener noreferrer">
-          {es ? 'Abrir en ventana nueva' : 'Open in new window'}
-        </a>
-        {prompt && (
-          <button
-            type="button"
-            className="button button--subtle"
-            aria-expanded={showPrompt}
-            onClick={() => setShowPrompt(prev => !prev)}
-          >
-            {showPrompt ? (es ? 'Ocultar pregunta' : 'Hide question') : (es ? 'Ver pregunta' : 'View question')}
-          </button>
-        )}
-      </div>
-
-      {prompt && showPrompt && (
-        <div className="oe-prompt-box">
-          <label>
-            {es ? 'Pregunta preparada para copiar' : 'Prepared question to copy'}
-            <textarea
-              readOnly
-              rows={4}
-              value={prompt}
-              onFocus={event => event.currentTarget.select()}
-            />
-          </label>
-          <p className="prompt-sharing-note">
-            {es
-              ? 'El caso no se envía automáticamente. Se excluyen imágenes y señales crudas; revisa y elimina cualquier identificador antes de copiar.'
-              : 'The case is not sent automatically. Images and raw signals are excluded; review and remove any identifiers before copying.'}
-          </p>
+          {!localMode && <a className="button button--subtle" href={openEvidenceUrl} target="_blank" rel="noopener noreferrer">
+            {es ? 'Abrir OpenEvidence' : 'Open OpenEvidence'} ↗
+          </a>}
+          <span role="status">{copyStatus === 'copied' ? (es ? 'Copiado' : 'Copied') : copyStatus === 'failed' ? (es ? 'Selecciona y copia el texto' : 'Select and copy the text') : ''}</span>
         </div>
-      )}
-
-      {open && (
-        <div className="oe-frame">
-          <div className="oe-frame-bar">
-            <strong>OpenEvidence</strong>
-            <div className="oe-frame-bar-actions">
-              <a className="button button--subtle" href={openEvidenceUrl} target="_blank" rel="noopener noreferrer">
-                {es ? 'Abrir en ventana nueva' : 'Open in new window'}
-              </a>
-              <button type="button" className="button button--subtle" onClick={() => setOpen(false)}>
-                {es ? 'Cerrar panel' : 'Close panel'}
-              </button>
-            </div>
-          </div>
-          <iframe
-            src={openEvidenceUrl}
-            title="OpenEvidence"
-            referrerPolicy="no-referrer"
-            allow="clipboard-write"
-            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
-          />
-          <p role="status">
-            {es
-              ? 'La pregunta ya está copiada: pégala en el cuadro de OpenEvidence. Si el panel aparece vacío, OpenEvidence no permite mostrarse dentro de otras páginas: usa «Abrir en ventana nueva». Al abrir este panel se carga openevidence.com, pero no se envía el caso.'
-              : 'The question is copied: paste it into the OpenEvidence box. If the panel looks empty, OpenEvidence does not allow display inside other pages: use “Open in new window”. Opening this panel loads openevidence.com but does not send the case.'}
-          </p>
-        </div>
-      )}
+        <label>
+          {es ? 'Prompt preparado' : 'Prepared prompt'}
+          <textarea readOnly rows={6} value={prompt} onFocus={event => event.currentTarget.select()} />
+        </label>
+        {!localMode && <p className="prompt-sharing-note">{es ? 'Revisa el texto antes de pegarlo en OpenEvidence. Usa solo ejemplos autorizados sin datos identificables.' : 'Review the text before pasting it into OpenEvidence. Use authorized examples without identifiable data.'}</p>}
+      </div>}
 
       {onChange && (
         <div className="oe-save-box">

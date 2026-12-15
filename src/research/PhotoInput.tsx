@@ -71,7 +71,7 @@ interface Props {
 
 export function PhotoInput({ lead, current, fingerprints, onAccept, onRemove, sheet, initialDraft, language = 'es' }: Props) {
   const copy = researchText[language];
-  const [file, setFile] = useState<File | null>(sheet && !current ? sheet.file : null);
+  const [file, setFile] = useState<File | null>(sheet ? sheet.file : null);
   const [hash, setHash] = useState(sheet?.fingerprint ?? '');
   const [crop, setCrop] = useState(current?.sourceCrop ?? sheet?.crop ?? wholeImage);
   const [speed, setSpeed] = useState<Calibration['speed']>(current?.result.speed??sheet?.speed??25);
@@ -88,7 +88,7 @@ export function PhotoInput({ lead, current, fingerprints, onAccept, onRemove, sh
   const {zoom,setZoom,scroll} = useImageZoom();
   const generation = useRef(0);
   const controller = useRef<AbortController | null>(null);
-  const [cropMode, setCropMode] = useState<'navigate' | 'move' | 'draw'>('navigate');
+  const [cropMode, setCropMode] = useState<'navigate' | 'move' | 'draw'>(sheet ? 'move' : 'navigate');
   const startPoint = useRef<{ x: number; y: number; crop: Crop } | null>(null);
   const photoUrl = usePhotoUrl(file);
 
@@ -234,21 +234,21 @@ export function PhotoInput({ lead, current, fingerprints, onAccept, onRemove, sh
           label={language==='es'?'Elegir imagen o PDF':'Choose image or PDF'} />
         </>}
         {current && <button className="ecg-r-quiet" type="button" disabled={working} onClick={() => {
-          setFile(null);
+          setFile(sheet?.file ?? null);
           clearEstimate();
           onRemove();
         }}>{copy.removePhoto}</button>}
-        {current && <button className="ecg-r-secondary" type="button" disabled={working} onClick={() => {
+        {current && !sheet && <button className="ecg-r-secondary" type="button" disabled={working} onClick={() => {
           const { result, fingerprint, image } = current;
-          setHash(sheet?.fingerprint??fingerprint);
-          setCrop(sheet ? current.sourceCrop ?? sheet.crop : wholeImage);
+          setHash(fingerprint);
+          setCrop(wholeImage);
           setSpeed(result.speed);
           setGain(result.gain);
           setManual(result.calibration === 'manual');
           setWidthMm(result.timeMm.toFixed(2));
           setHeightMm(result.voltageMm.toFixed(2));
           clearEstimate();
-          setFile(sheet?.file ?? new File([image], 'recorte.jpg', { type: 'image/jpeg' }));
+          setFile(new File([image], 'recorte.jpg', { type: 'image/jpeg' }));
           onRemove();
         }}>{copy.recalibrate}</button>}
       </div>
@@ -299,7 +299,7 @@ export function PhotoInput({ lead, current, fingerprints, onAccept, onRemove, sh
           </div>
           </div>
           <CropControls crop={crop} onChange={changeCrop} es={language==='es'} disabled={working}/>
-          <details open={!!sheet}>
+          <details>
             <summary>{copy.cropEdges}</summary>
             <div className="ecg-r-fields">
               {([
@@ -321,8 +321,9 @@ export function PhotoInput({ lead, current, fingerprints, onAccept, onRemove, sh
       )}
 
       {file && (
+        <><details className="ecg-r-calibration-settings" open={!sheet || manual || undefined}>
+        <summary>{copy.printedCalibration} · {speed} mm/s · {gain} mm/mV</summary>
         <fieldset disabled={working || !!preview} className="ecg-r-calibration">
-          <legend>{copy.printedCalibration}</legend>
           <div className="ecg-r-fields">
             <label>{copy.speed}
               <select value={speed} onChange={(event) => setSpeed(Number(event.target.value) as Calibration['speed'])}>
@@ -350,10 +351,12 @@ export function PhotoInput({ lead, current, fingerprints, onAccept, onRemove, sh
               <input inputMode="decimal" value={heightMm} onChange={(event) => setHeightMm(event.target.value)} />
             </label>
           </div>}
-          {!preview && <button className="ecg-r-primary" type="button" onClick={estimate}>
-            {working ? copy.reconstructing : copy.reconstruct}
-          </button>}
         </fieldset>
+        </details>
+        {!preview && <button className="ecg-r-primary" type="button" disabled={working} onClick={estimate}>
+          {working ? copy.reconstructing : copy.reconstruct}
+        </button>}
+        </>
       )}
 
       {draft&&<><PhotoTrace photo={{image:draft.image,result:draft.trace}} language={language}/><p className="ecg-r-muted">{language==='es'?'Trazo provisional en píxeles; escala pendiente. No se calculan segundos ni mV.':'Provisional trace in pixels; scale pending. Seconds and mV are not calculated.'}</p></>}

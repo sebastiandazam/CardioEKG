@@ -73,3 +73,31 @@
 .heart3d-orientation span {display:block;margin-top:-7px}
 .heart3d-apex {position:absolute;transform:translate(-50%,7px);padding:2px 6px;border-radius:4px;background:rgba(15,23,36,0.82);border:1px solid rgba(148,163,184,0.28);color:#e2e8f0;font-size:.65rem;line-height:1.15;white-space:nowrap}
 @media(max-width:520px) {.heart3d-stage {min-height:350px}.heart3d .heart3d-reference-card {font-size:.64rem;padding:4px}.heart3d-camera {bottom:8px;right:8px}.heart3d-camera button {min-width:36px;min-height:36px}}
+
+.heart3d .heart3d-camera {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  justify-content: space-between;
+  margin-block: .65rem;
+}
+.heart3d-angles, .heart3d-zoom {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  min-width: 0;
+}
+.heart3d .heart3d-camera button {
+  min-width: 44px;
+  min-height: 44px;
+  width: auto;
+  padding: .35rem .65rem;
+  color: #fff;
+  background: #302638;
+  font-size: .82rem;
+}
+.heart3d .heart3d-tabs button { min-height: 44px; flex: 1 1 auto; }
+.heart3d-more > summary { cursor: pointer; padding-block: .8rem; font-weight: 700; }
+.heart3d-picker select, .heart3d-section select { max-width: 100%; min-height: 44px; }

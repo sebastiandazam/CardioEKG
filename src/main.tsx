@@ -9,7 +9,7 @@ import type {Page} from './navigation/session';
 import { ClinicalContextForm, countClinicalContextFields } from './ecg/ClinicalContextForm';
 import type {ClinicalContext} from './ecg/context';
 import {makeAnalysisPrompt} from './ecg/evidencePrompt';
-import {HIPAA_ONLY_MODE,sanitizeContextForExternal,scrubPhiText} from './privacy/hipaa';
+import {sanitizeContextForExternal,scrubPhiText} from './privacy/hipaa';
 import {TrainingStatus} from './ecg/TrainingStatus';
 import {assessComparability} from './ecg/provenance';
 import {analyzeCase} from './ecg/analyze';
@@ -140,33 +140,19 @@ function SourceLinks({ ids }: { ids: readonly string[] }) {
   })}</div>
 }
 
-function Evidence({ pattern,analysis,context,recordingContext,externalEvidence,onExternalEvidence }: {externalEvidence?:ExternalEvidenceNote;onExternalEvidence:(value:ExternalEvidenceNote|undefined)=>void; pattern: FindingId;analysis:CaseAnalysis;context?:ClinicalContext;recordingContext?:string }) {
-  const { language } = useLanguage()
-  const [copied, setCopied] = useState(false)
-  const prompt = makeAnalysisPrompt(analysis, language,context,recordingContext)
-  if (HIPAA_ONLY_MODE) {
-    const es = language === 'es'
-    return <section className="card evidence hipaa-only-card" aria-label={es ? 'Modo solo HIPAA' : 'HIPAA-Only Mode'}>
-      <div className="hipaa-only-head">
-        <span className="hipaa-shield-badge">{es ? 'HIPAA Safe Harbor · 100% Local' : 'HIPAA Safe Harbor · 100% Local'}</span>
-        <h3>{es ? 'Resumen clínico desidentificado (sin envío a la nube)' : 'De-identified clinical summary (no cloud transmission)'}</h3>
-      </div>
-      <p className="hipaa-only-desc">
-        {es
-          ? 'El modo solo HIPAA está activo: los conectores externos (OpenEvidence e IA en la nube) permanecen deshabilitados para que ningún dato ni trazado salga del navegador. El resumen inferior aplica redacción automática Safe Harbor (§164.514).'
-          : 'HIPAA-only mode is active: external connectors (OpenEvidence and cloud AI) remain disabled so no data or tracings leave the browser. The summary below applies automatic Safe Harbor (§164.514) redaction.'}
-      </p>
-      <pre className="hipaa-only-prompt">{prompt}</pre>
-      <div className="hipaa-only-actions">
-        <button type="button" className="button button--primary" onClick={() => { navigator.clipboard?.writeText(prompt).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) }).catch(() => {}) }}>
-          {copied ? (es ? 'Copiado (Safe Harbor)' : 'Copied (Safe Harbor)') : (es ? 'Copiar resumen anonimizado' : 'Copy de-identified summary')}
-        </button>
-      </div>
-    </section>
-  }
-  return <section className="card evidence oe-card" aria-label="OpenEvidence">
-    <OpenEvidencePanel language={language} value={externalEvidence} onChange={onExternalEvidence} prompt={prompt}/>
-  </section>
+function Evidence({analysis, context, recordingContext, externalEvidence, onExternalEvidence, localMode}: {
+  analysis: CaseAnalysis;
+  context?: ClinicalContext;
+  recordingContext?: string;
+  externalEvidence?: ExternalEvidenceNote;
+  onExternalEvidence: (value: ExternalEvidenceNote | undefined) => void;
+  localMode: boolean;
+}) {
+  const {language} = useLanguage()
+  const prompt = makeAnalysisPrompt(analysis, language, {...context, freeText: undefined}, recordingContext)
+  return <OpenEvidencePanel language={language} prompt={prompt} localMode={localMode}
+    value={localMode ? undefined : externalEvidence}
+    onChange={localMode ? undefined : onExternalEvidence}/>
 }
 
 function Management({ item,analysis }: { item: ViewerCase;analysis:CaseAnalysis }) {
@@ -207,7 +193,7 @@ function Management({ item,analysis }: { item: ViewerCase;analysis:CaseAnalysis 
   </section>
 }
 
-function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapshot, quizMode, studyMeta }: { item: ViewerCase; openLibrary: () => void; onHome?: () => void; onDiscard?: () => void; intake: IntakeAnswers | null;snapshot?:ViewerSnapshot;onSnapshot?:(value:ViewerSnapshot)=>void; quizMode?: boolean; studyMeta?: StudyManifestEntry }) {
+function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapshot, quizMode, studyMeta, localMode }: { item: ViewerCase; localMode: boolean; openLibrary: () => void; onHome?: () => void; onDiscard?: () => void; intake: IntakeAnswers | null;snapshot?:ViewerSnapshot;onSnapshot?:(value:ViewerSnapshot)=>void; quizMode?: boolean; studyMeta?: StudyManifestEntry }) {
   const { language, copy } = useLanguage()
   const [activeTab, setActiveTab] = useState<'summary' | 'diagnosis' | 'context' | 'evidence' | 'report'>('summary')
   const [quizRevealed, setQuizRevealed] = useState(false)
@@ -231,7 +217,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
   const [detailedReport,setDetailedReport]=useState(false);
   useEffect(()=>setIncludeReportNote(false),[context.freeText]);
   const [reportBusy,setReportBusy]=useState(false),[reportError,setReportError]=useState('')
-  async function download(){if(reportBusy||pythonState.status!=='ready')return;setReportBusy(true);setReportError('');try{const module=await import('./report/report');const safeAnalysisItem=HIPAA_ONLY_MODE?{...analysisItem,clinicalContext:sanitizeContextForExternal(analysisItem.clinicalContext,language)}:analysisItem;await module.downloadReport({...safeAnalysisItem,measurements:resolved,externalEvidence},analysis,language,{detailed:detailedReport,includeFreeText:includeReportNote,includeExternalEvidence});setIncludeReportNote(false);setIncludeExternalEvidence(false);}catch{setReportError(language==='es'?'No se pudo generar el informe en este dispositivo. Conserva el caso y vuelve a intentar.':'Could not generate the report on this device. Keep the case and retry.');}finally{setReportBusy(false);}}
+  async function download(){if(reportBusy||pythonState.status!=='ready')return;setReportBusy(true);setReportError('');try{const module=await import('./report/report');const safeAnalysisItem=localMode?{...analysisItem,clinicalContext:sanitizeContextForExternal(analysisItem.clinicalContext,language)}:analysisItem;await module.downloadReport({...safeAnalysisItem,measurements:resolved,externalEvidence:localMode ? undefined : externalEvidence},analysis,language,{detailed:detailedReport,includeFreeText:includeReportNote,includeExternalEvidence:!localMode && includeExternalEvidence});setIncludeReportNote(false);setIncludeExternalEvidence(false);}catch{setReportError(language==='es'?'No se pudo generar el informe en este dispositivo. Conserva el caso y vuelve a intentar.':'Could not generate the report on this device. Keep the case and retry.');}finally{setReportBusy(false);}}
   function serializeTrace(t: ViewerCase['rhythmTrace'] | undefined){
     if(!t||!t.mv?.length||!(t.seconds>0))return null;
     return {
@@ -249,7 +235,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
     const payload={
       schemaVersion:1,
       appVersion:'v23.4',
-      hipaaSafeHarbor:true,
+      freeTextOmitted: true,
       exportedYear:new Date().getUTCFullYear(),
       language,
       engine:pythonState.result?.engine??analysisItem.measurementEngine??'unknown',
@@ -448,8 +434,8 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
         {contextCount > 0 && <span className="tab-badge">{contextCount}</span>}
       </button>
       <button type="button" role="tab" aria-selected={activeTab === 'evidence'} onClick={() => setActiveTab('evidence')}>
-        <span>{HIPAA_ONLY_MODE ? (language === 'es' ? 'Resumen HIPAA' : 'HIPAA Summary') : (language === 'es' ? 'OpenEvidence e IA' : 'OpenEvidence & AI')}</span>
-        {!HIPAA_ONLY_MODE && externalEvidence?.text.trim() && <span className="tab-badge is-done">✓</span>}
+        <span>{localMode ? (language === 'es' ? 'Resumen del ECG' : 'ECG summary') : (language === 'es' ? 'Resumen OpenEvidence' : 'OpenEvidence summary')}</span>
+        {!localMode && externalEvidence?.text.trim() && <span className="tab-badge is-done">✓</span>}
       </button>
       <button type="button" role="tab" aria-selected={activeTab === 'report'} onClick={() => setActiveTab('report')}>
         <span>{language === 'es' ? 'Informe técnico' : 'Technical report'}</span>
@@ -539,8 +525,8 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
             <span>{language === 'es' ? 'Síntomas, fármacos, electrolitos y activación 3D →' : 'Symptoms, medications, electrolytes and 3D activation →'}</span>
           </button>
           <button type="button" className="card viewer-quick-link" onClick={() => jumpToTab('evidence')}>
-            <strong>{HIPAA_ONLY_MODE ? (language === 'es' ? 'Resumen HIPAA Safe Harbor' : 'HIPAA Safe Harbor Summary') : (language === 'es' ? 'Consultar en OpenEvidence' : 'Ask OpenEvidence')}</strong>
-            <span>{HIPAA_ONLY_MODE ? (language === 'es' ? 'Resumen desidentificado local sin envío externo →' : 'Local de-identified summary without cloud upload →') : (language === 'es' ? 'Consulta integrada e IA diagnóstica opcional →' : 'Integrated query and optional diagnostic AI →')}</span>
+            <strong>{localMode ? (language === 'es' ? 'Resumen del ECG' : 'ECG summary') : (language === 'es' ? 'Resumen OpenEvidence' : 'OpenEvidence summary')}</strong>
+            <span>{localMode ? (language === 'es' ? 'Resumen desidentificado local sin envío externo →' : 'Local de-identified summary without cloud upload →') : (language === 'es' ? 'Prompt listo para copiar y consulta externa →' : 'Ready-to-copy prompt and external consultation →')}</span>
           </button>
         </div>
       </div>
@@ -636,7 +622,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
             {teachingEnabled && <label className="teaching-scenario">{language === 'es' ? 'Mecanismo docente (no diagnóstico del registro)' : 'Teaching mechanism (not a diagnosis of the recording)'}<select value={teachingPattern} onChange={e => setTeachingPattern(e.target.value)}>{[['unassigned', 'Elegir mecanismo', 'Choose mechanism'], ['sinus', 'Sinusal', 'Sinus'], ['af', 'Fibrilación auricular', 'Atrial fibrillation'], ['rbbb', 'Bloqueo de rama derecha', 'Right bundle branch block'], ['lbbb', 'Bloqueo de rama izquierda', 'Left bundle branch block'], ['avblock1', 'Retraso AV', 'AV delay'], ['avblock2', 'Bloqueo AV de segundo grado', 'Second-degree AV block'], ['avblock3', 'Bloqueo AV completo', 'Complete AV block'], ['wpw', 'Vía accesoria / preexcitación', 'Accessory pathway / pre-excitation']].map(([value, esLabel, enLabel]) => <option key={value} value={value}>{language === 'es' ? esLabel : enLabel}</option>)}</select></label>}
             {teachingPlayback && <p className="heart3d-teaching" role="note">{language === 'es' ? 'Animación docente: secuencia ilustrativa al ritmo estimado (60 lpm si no hay estimación). No identifica las ondas P, QRS o T de este ECG.' : 'Teaching animation: illustrative sequence at the estimated rate (60 bpm if unavailable). It does not identify this ECG’s P, QRS or T waves.'}</p>}
             {item.automaticMarkers && !teachingPlayback && <p className="heart-caption">{language === 'es' ? 'Límites temporales estimados automáticamente; no son anotaciones clínicas verificadas.' : 'Automatically estimated temporal boundaries; these are not verified clinical annotations.'}</p>}
-            {!HIPAA_ONLY_MODE && <BioDigitalPanel language={language}/>}
+            {!localMode && <BioDigitalPanel language={language}/>}
             <p className="heart-caption">{activePhase ? copy.phaseNames[activePhase] : item.pattern === 'af' ? copy.disorganized : copy.betweenPhases}{!markers && ` · ${copy.referenceDiagram}`}{playing && !item.synchronized && annotated && ` · ${copy.annotatedQrs}`}</p>
           </section>
         </div>
@@ -650,8 +636,8 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
     )}
     {pythonState.status === 'ready' && (
       <div className="viewer-tabpanel viewer-evidence-stack" role="tabpanel" hidden={activeTab !== 'evidence'}>
-        <Evidence key={item.pattern + language} pattern={item.pattern} analysis={analysis} context={context} externalEvidence={externalEvidence} onExternalEvidence={setExternalEvidence} recordingContext={recordingContext}/>
-        {!HIPAA_ONLY_MODE && (
+        <Evidence key={item.pattern + language} localMode={localMode} analysis={analysis} context={context} externalEvidence={externalEvidence} onExternalEvidence={setExternalEvidence} recordingContext={recordingContext}/>
+        {!localMode && activeTab === 'evidence' && (
           <LazyErrorBoundary language={language} onHome={onHome} resetKey={item.id}>
             <Suspense fallback={null}>
               <DiagnosticAI item={analysisItem} analysis={analysis} language={language} recordingContext={recordingContext}/>
@@ -666,11 +652,11 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
         <section className="report-download card" aria-label={language === 'es' ? 'Informe y exportación' : 'Report & export'}>
           <h2>{language === 'es' ? 'Informe y exportación' : 'Report & export'}</h2>
           <label><input type="checkbox" checked={detailedReport} onChange={e => setDetailedReport(e.target.checked)}/>{language === 'es' ? 'Informe técnico ampliado: método, trazados completos y bibliografía completa' : 'Expanded technical report: methods, full tracings and complete bibliography'}</label>
-          {!HIPAA_ONLY_MODE && externalEvidence?.text.trim() && <label><input type="checkbox" checked={includeExternalEvidence} onChange={e => setIncludeExternalEvidence(e.target.checked)}/>{language === 'es' ? 'Incluir la respuesta pegada de OpenEvidence y sus referencias en esta descarga (origen no verificado).' : 'Include the pasted OpenEvidence response and references in this download (origin unverified).'}</label>}
+          {!localMode && externalEvidence?.text.trim() && <label><input type="checkbox" checked={includeExternalEvidence} onChange={e => setIncludeExternalEvidence(e.target.checked)}/>{language === 'es' ? 'Incluir la respuesta pegada de OpenEvidence y sus referencias en esta descarga (origen no verificado).' : 'Include the pasted OpenEvidence response and references in this download (origin unverified).'}</label>}
           {context.freeText?.trim() && (
             <div className="report-note-option">
               <label><input type="checkbox" checked={includeReportNote} onChange={e => setIncludeReportNote(e.target.checked)}/>{language === 'es' ? 'Incluir nota clínica (redactada con HIPAA Safe Harbor) en esta descarga.' : 'Include clinical note (HIPAA Safe Harbor redacted) in this download.'}</label>
-              <p className="report-note-preview">{HIPAA_ONLY_MODE ? scrubPhiText(context.freeText, language) : context.freeText}</p>
+              <p className="report-note-preview">{localMode ? scrubPhiText(context.freeText, language) : context.freeText}</p>
             </div>
           )}
           <div className="report-actions">
@@ -698,7 +684,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
           <h2>{language === 'es' ? 'Motor de análisis y validación' : 'Analysis engine & validation'}</h2>
           {item.origin === 'research' && item.pattern === 'indeterminate' && item.findingOrigin === 'manual' && <p className="capture-result-note" role="status">{language === 'es' ? 'La impresión calculada integra medidas, morfología, eje y contexto clínico opcional. Revisa sus evidencias, alternativas y confianza antes de usarla para una decisión clínica.' : 'The calculated impression integrates measurements, morphology, axis and optional clinical context. Review its evidence, alternatives and confidence before using it for a clinical decision.'}</p>}
           <PythonStatus state={pythonState} language={language} showWhenClean/>
-          {!HIPAA_ONLY_MODE && <RemoteAnalysis item={analysisItem} local={analysis} language={language}/>}
+          {!localMode && <RemoteAnalysis item={analysisItem} local={analysis} language={language}/>}
           <TrainingStatus language={language}/>
         </section>
       </div>
@@ -746,6 +732,7 @@ function Sources({ onHome }: { onHome?: () => void }) {
 }
 
 function App() {
+  const [localMode, setLocalMode] = useState(true)
   const [language, setLanguage] = useState<Language>('es')
   const [termsEnabled, setTermsEnabled] = useState(true)
   const copy = strings[language]
@@ -830,7 +817,13 @@ function App() {
     </header>
     <aside className="experimental-release" aria-label={language === 'es' ? 'Estado experimental y privacidad' : 'Experimental status and privacy'}>
       <strong>v23.4</strong>
-      <span>{HIPAA_ONLY_MODE ? (language === 'es' ? 'Modo solo HIPAA · 100% local (sin nube externa, sin cookies, auto-purga 15 min)' : 'HIPAA-Only Mode · 100% local (no external cloud, no cookies, 15-min auto-purge)') : (language === 'es' ? 'Procesamiento local (sin servidor ni cookies) · Uso educativo orientativo' : 'Local processing (no server or cookies) · Educational guidance')}</span>
+      <label className="privacy-mode-picker">
+        {language === 'es' ? 'Modo' : 'Mode'}
+        <select value={localMode ? 'local' : 'external'} onChange={event => setLocalMode(event.target.value === 'local')}>
+          <option value="local">{language === 'es' ? 'Local' : 'Local'}</option>
+          <option value="external">{language === 'es' ? 'Consulta externa' : 'External consultation'}</option>
+        </select>
+      </label>
       {(intake || item) && (
         <button type="button" className="hipaa-purge-btn" onClick={discardCase} title={language === 'es' ? 'Purga todos los trazados y notas de esta sesión (auto-limpieza 15 min)' : 'Purge all tracings and notes from this session (15-min auto-clear)'}>
           {language === 'es' ? 'Limpiar sesión' : 'Purge session'}
@@ -855,7 +848,7 @@ function App() {
       </div>}
       {page === 'library' && <Library select={openCase} onWaveAnalyze={sample => openExpressCapture({ sample, forceNew: true })} onWaveExternalBridge={entry => { window.open(entry.launchUrl, '_blank', 'noopener,noreferrer'); openExpressCapture({ bridge: entry, forceNew: true }); }} onHome={() => navigate('home')}/>}
       {page === 'viewer' && item && (
-        <Viewer key={generation + item.id} item={item} quizMode={viewerMeta?.quizMode} studyMeta={viewerMeta?.studyMeta} snapshot={viewerSnapshot.current?.key===`${generation}:${item.id}`?viewerSnapshot.current.state:undefined} onSnapshot={value=>{viewerSnapshot.current={key:`${generation}:${item.id}`,state:value}}} intake={caseIntake} openLibrary={() => navigate('library')} onHome={() => navigate('home')} onDiscard={item.origin === 'research' ? discardCase : undefined}/>
+        <Viewer key={generation + item.id} item={item} localMode={localMode} quizMode={viewerMeta?.quizMode} studyMeta={viewerMeta?.studyMeta} snapshot={viewerSnapshot.current?.key===`${generation}:${item.id}`?viewerSnapshot.current.state:undefined} onSnapshot={value=>{viewerSnapshot.current={key:`${generation}:${item.id}`,state:value}}} intake={caseIntake} openLibrary={() => navigate('library')} onHome={() => navigate('home')} onDiscard={item.origin === 'research' ? discardCase : undefined}/>
       )}
       {page === 'sources' && <Sources onHome={() => navigate('home')}/>}
     </main>
