@@ -24,7 +24,7 @@ export const leadName = (lead: CaptureLead, language: ResearchLanguage = 'es') =
 export { usePhotoUrl } from './usePhotoUrl';
 
 export function PhotoTrace({ photo, children, language = 'es' }: {
-  photo: {image:Blob;result:Pick<DigitizedTrace,'width'|'height'|'points'>}; children?: ReactNode; language?: ResearchLanguage;
+  photo: {image:Blob;result:Pick<DigitizedTrace,'width'|'height'|'points'|'contactColumns'>}; children?: ReactNode; language?: ResearchLanguage;
 }) {
   const copy = researchText[language];
   const url = usePhotoUrl(photo.image);
@@ -36,6 +36,7 @@ export function PhotoTrace({ photo, children, language = 'es' }: {
       <div className="ecg-r-overlay" style={{ aspectRatio: `${width} / ${height}` }}>
         {url && <img src={url} alt={copy.croppedLead} />}
         {overlay && <svg viewBox={`0 0 ${width} ${height}`} aria-label={copy.signal} role="img">
+          {photo.result.contactColumns?.map(x=><rect key={x} x={x-Math.max(4,width*.009)} y={0} width={Math.max(8,width*.018)} height={height} fill="#ef901d" fillOpacity=".24" stroke="#a45104" strokeDasharray="3 3" vectorEffect="non-scaling-stroke"/>)}
           <polyline points={path} fill="none" stroke="#1853ef" strokeWidth={1.5}
             vectorEffect="non-scaling-stroke" />
         </svg>}
@@ -62,14 +63,15 @@ interface Props {
   lead: CaptureLead;
   current?: AcceptedPhoto;
   initialDraft?:RasterDraft;
+  edgePreview?:AcceptedPhoto;
   fingerprints: string[];
   onAccept: (photo: AcceptedPhoto) => void;
   onRemove: () => void;
   language?: ResearchLanguage;
-  sheet?: { file: File; fingerprint: string; crop: Crop; speed?:Calibration['speed']; gain?:Calibration['gain'];reference?:Crop;automaticReference?:Crop };
+  sheet?: { file: File; fingerprint: string; crop: Crop; speed?:Calibration['speed']; gain?:Calibration['gain'];reference?:Crop;optical?:boolean;automaticReference?:Crop };
 }
 
-export function PhotoInput({ lead, current, fingerprints, onAccept, onRemove, sheet, initialDraft, language = 'es' }: Props) {
+export function PhotoInput({ lead, current, fingerprints, onAccept, onRemove, sheet, initialDraft, edgePreview, language = 'es' }: Props) {
   const copy = researchText[language];
   const [file, setFile] = useState<File | null>(sheet ? sheet.file : null);
   const [hash, setHash] = useState(sheet?.fingerprint ?? '');
@@ -80,7 +82,7 @@ export function PhotoInput({ lead, current, fingerprints, onAccept, onRemove, sh
   const [widthMm, setWidthMm] = useState('');
   const [heightMm, setHeightMm] = useState('');
   const [draft,setDraft]=useState<RasterDraft|null>(initialDraft??null);
-  const [preview, setPreview] = useState<AcceptedPhoto | null>(null);
+  const [preview, setPreview] = useState<AcceptedPhoto | null>(edgePreview?.result.contactColumns?.length?edgePreview:null);
   const [verified, setVerified] = useState(false);
   const [error, setError] = useState<ResearchMessage | null>(null);
   const [working, setWorking] = useState(false);
@@ -165,9 +167,10 @@ export function PhotoInput({ lead, current, fingerprints, onAccept, onRemove, sh
     if (next.right - next.left >= .5 && next.bottom - next.top >= .5) changeCrop(next);
   }
 
-  async function estimate() {
+  async function estimate(selection:Crop) {
     if (!file || working) return;
     clearEstimate();
+    const crop=selection
     if (crop.right - crop.left < 0.5 || crop.bottom - crop.top < 0.5) {
       setError('completeCrop');
       return;
@@ -185,7 +188,7 @@ export function PhotoInput({ lead, current, fingerprints, onAccept, onRemove, sh
     try {
       let response = await runWorker({
         kind: 'photo', photo: file, crop,
-        calibration: { speed,gain,...(manual?{widthMm:width,heightMm:height}:sheet?.reference?dimensionsFromReference(crop,sheet.reference):{widthMm:null,heightMm:null}) },
+        calibration: { speed,gain,...(!manual&&sheet?.optical&&sheet.reference&&sheet.file===file?{source:'paper-grid' as const}:{}),...(manual?{widthMm:width,heightMm:height}:sheet?.reference&&sheet.file===file?dimensionsFromReference(crop,sheet.reference):{widthMm:null,heightMm:null}) },
       }, activeController.signal);
       if(response.kind==='photo-draft'&&!manual&&!sheet?.reference&&sheet?.automaticReference&&canUseAutomaticReference(response.code)) {
         response=await runWorker({kind:'photo',photo:file,crop,calibration:{speed,gain,...dimensionsFromReference(crop,sheet.automaticReference),source:'paper-grid'}},activeController.signal);
@@ -194,7 +197,7 @@ export function PhotoInput({ lead, current, fingerprints, onAccept, onRemove, sh
       if (response.kind !== 'photo') {
         throw new ResearchError(response.kind === 'error' ? response.code : 'reconstructFailed');
       }
-      setPreview({calibrationKey:sheet?.reference?JSON.stringify(sheet.reference):undefined, image: response.image, result: response.result, fingerprint: sheet&&file===sheet.file ? `${sheet.fingerprint}:${lead}` : hash, sourceCrop: crop });
+      setPreview({calibrationKey:sheet?.reference&&sheet.file===file?JSON.stringify(sheet.reference):undefined, image: response.image, result: response.result, fingerprint: sheet&&file===sheet.file ? `${sheet.fingerprint}:${lead}` : hash, sourceCrop: crop });
     } catch (caught) {
       if (!activeController.signal.aborted) {
         setError(caught instanceof ResearchError ? caught.code : 'reconstructFailed');
@@ -205,6 +208,11 @@ export function PhotoInput({ lead, current, fingerprints, onAccept, onRemove, sh
     }
   }
 
+  const edges=preview?.result.contactEdges
+  const margin=sheet?(sheet.crop.bottom-sheet.crop.top)*.12:0
+  const wider=preview?.result.warningCode!=='multipleRows'&&sheet&&file===sheet.file&&sheet.reference&&!manual&&edges&&crop===sheet.crop&&(edges.top||edges.bottom)?{
+    ...crop,top:Math.max(0,crop.top-(edges.top?margin:0)),bottom:Math.min(100,crop.bottom+(edges.bottom?margin:0))
+  }:undefined
   const draftPreview = preview ?? (!file ? current : null);
 
   return (
@@ -353,7 +361,7 @@ export function PhotoInput({ lead, current, fingerprints, onAccept, onRemove, sh
           </div>}
         </fieldset>
         </details>
-        {!preview && <button className="ecg-r-primary" type="button" disabled={working} onClick={estimate}>
+        {!preview && <button className="ecg-r-primary" type="button" disabled={working} onClick={()=>void estimate(crop)}>
           {working ? copy.reconstructing : copy.reconstruct}
         </button>}
         </>
@@ -363,8 +371,12 @@ export function PhotoInput({ lead, current, fingerprints, onAccept, onRemove, sh
       {draftPreview && <>
         <PhotoTrace photo={draftPreview} language={language} />
         <TraceScale trace={draftPreview.result} language={language} />
-        {draftPreview.result.warningCode && <p className="ecg-r-error" role="status">{researchMessage(draftPreview.result.warningCode, language)}</p>}
+        {draftPreview.result.warningCode && <p className="ecg-r-error" role="status">{researchMessage(draftPreview.result.contactColumns?.length&&draftPreview.result.warningCode==='clippedTrace'?'edgeContact':draftPreview.result.warningCode, language)}</p>}
         {preview && <>
+          {wider&&(wider.top!==crop.top||wider.bottom!==crop.bottom)&&<div className="edge-retry">
+
+            <button type="button" disabled={working} className="ecg-r-secondary" onClick={()=>{changeCrop(wider);void estimate(wider)}}>{language==='es'?'Ampliar el borde y volver a leer':'Expand edge and read again'}</button>
+          </div>}
           {preview.result.gridUnitEvidence==='periodic-only'&&<p className="ecg-r-error" role="status">{researchMessage('gridUnitUnknown',language)}</p>}
           <label className="ecg-r-check">
             <input type="checkbox" checked={verified} disabled={(!!preview.result.warning || preview.result.gridUnitEvidence==='periodic-only')}

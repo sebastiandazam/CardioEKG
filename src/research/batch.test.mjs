@@ -66,3 +66,16 @@ test('individual printed gain overrides survive batch reconstruction and cache r
  await reconstructSheet(one,{},new AbortController().signal,async task=>{calls++;assert.equal(task.calibration.gain,5);return {...good(),result:{...result,gain:5}};},entry=>photo=entry.photo);
  await reconstructSheet(one,{I:photo},new AbortController().signal,async()=>{calls++;return good();},entry=>assert.equal(entry.photo,photo));assert.equal(calls,1);
 });
+
+test('only a confirmed optical reference transfers the grid evidence to the strip',async()=>{
+ for(const optical of [true,false]){
+   const tasks=[]
+   await reconstructSheet({...request,optical,reference:{left:3,top:4,right:5,bottom:6}}, {},new AbortController().signal,async task=>{tasks.push(task);return good()},()=>{})
+   assert.equal(tasks.length,3)
+   for(const {calibration} of tasks){
+     assert.equal(calibration.source,optical?'paper-grid':undefined)
+     assert.equal(calibration.widthMm,62.5)
+     assert.equal(calibration.heightMm,75)
+   }
+ }
+})

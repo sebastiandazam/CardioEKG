@@ -3,8 +3,8 @@ import {mapPaperCrop} from './paper'
 import {readLeadLabels,readPrintedCalibration} from './labels'
 import type {LabelHit,PrintedCalibration} from './labels'
 
-type Reading={hits:LabelHit[];calibration:PrintedCalibration;visualOnly:boolean}
-type Layer={data:Uint8ClampedArray;hits:LabelHit[]}
+type Reading={grid?:Crop;hits:LabelHit[];calibration:PrintedCalibration;visualOnly:boolean}
+type Layer={grid?:Crop;data:Uint8ClampedArray;hits:LabelHit[]}
 export async function recognizeLeadLabels(file:File,signal:AbortSignal,progress:(fraction:number)=>void,
   paper:Crop={left:0,top:0,right:100,bottom:100}):Promise<Reading>{
   const cancel=()=>new DOMException('Cancelled','AbortError')
@@ -44,7 +44,8 @@ export async function recognizeLeadLabels(file:File,signal:AbortSignal,progress:
     const rgba=ctx.getImageData(0,0,w,h).data
     const layer=await request<Layer>({rgba,w,h},[rgba.buffer])
     const map=(hits:LabelHit[])=>hits.map(hit=>({...hit,...mapPaperCrop(hit,paper)}))
-    partial={hits:map(layer.hits),calibration:{},visualOnly:true}
+    const grid=layer.grid?mapPaperCrop(layer.grid,paper):undefined
+    partial={grid,hits:map(layer.hits),calibration:{},visualOnly:true}
     progress(.32)
     const clean=document.createElement('canvas')
     clean.width=w;clean.height=h
@@ -83,7 +84,7 @@ export async function recognizeLeadLabels(file:File,signal:AbortSignal,progress:
       }
     }
     const merged=await request<{hits:LabelHit[]}>({ocr:readLeadLabels(data.tsv??'',w,h)})
-    return {hits:map(merged.hits),calibration:readPrintedCalibration(text),visualOnly:false}
+    return {grid,hits:map(merged.hits),calibration:readPrintedCalibration(text),visualOnly:false}
   }
   try{return await Promise.race([read(),stopped])}
   catch(error){

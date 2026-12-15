@@ -525,7 +525,7 @@ export function ResearchCapture({
     setPhotos(retained); setSheet({ ...source, stage: 'capture' }); setRepair(null);
     setBatch({ running: true, done: 0, total: selected.length, failures: {} });
     const errors: Partial<Record<CaptureLead, BatchFailure>> = {};
-    await reconstructSheet({ file: source.file, fingerprint: source.fingerprint, crops, speed: source.speed, gain: source.gain, calibrationByLead: source.calibrationByLead, reference: source.gridReference }, retained, control.signal, runWorker, (result, done, total) => {
+    await reconstructSheet({ file: source.file, fingerprint: source.fingerprint, crops, speed: source.speed, gain: source.gain, calibrationByLead: source.calibrationByLead, reference: source.gridReference, optical:source.gridReference===source.opticalGrid }, retained, control.signal, runWorker, (result, done, total) => {
       if (control.signal.aborted) return;
       if (result.status === 'failed') errors[result.lead] = result.failure;
       if (result.status === 'ready') setPhotos(previous => ({ ...previous, [result.lead]: result.photo }));
@@ -536,7 +536,7 @@ export function ResearchCapture({
   }
 
   function accept(photo: AcceptedPhoto) {
-    if (sheet && photo.sourceCrop) {
+    if (sheet && photo.sourceCrop && photo.fingerprint===sheet.fingerprint+":"+active) {
       const changed = JSON.stringify(photo.sourceCrop) !== JSON.stringify(sheet.crops[active]);
       setSheet({ ...sheet,calibrationByLead:{...sheet.calibrationByLead,[active]:{speed:photo.result.speed,gain:photo.result.gain}},crops:{ ...sheet.crops,[active]:photo.sourceCrop },confirmed:{ ...sheet.confirmed,[active]:true },
         evidence:changed?{ ...sheet.evidence,[active]:{ method:'manual' } }:sheet.evidence,revision:sheet.revision+(changed?1:0) });
@@ -681,7 +681,7 @@ export function ResearchCapture({
                 {leadName(lead, language)} {photos[lead] && <span aria-hidden="true">✓</span>}
               </button>)}
             </nav>}
-            {(!batch || repair) && <div ref={repairPanel} tabIndex={-1} className="ecg-repair-panel">{repair && <button type="button" className="ecg-r-quiet" onClick={() => setRepair(null)}>{es ? 'Volver a los trazados' : 'Back to tracings'}</button>}{batch?.failures[active] && <p className="ecg-r-error" role="alert">{researchMessage(batch.failures[active]!.code, language)}</p>}<PhotoInput key={`${active}:${sheet?.revision ?? 0}`} sheet={sheet ? { file: sheet.file, fingerprint: sheet.fingerprint, crop: sheet.crops[active], speed: sheet.speed, gain: sheet.gain, reference: sheet.gridReference, automaticReference: sheet.automaticGrid } : undefined} language={language} initialDraft={batch?.failures[active]?.draft} lead={active} current={photos[active]}
+            {(!batch || repair) && <div ref={repairPanel} tabIndex={-1} className="ecg-repair-panel">{repair && <button type="button" className="ecg-r-quiet" onClick={() => setRepair(null)}>{es ? 'Volver a los trazados' : 'Back to tracings'}</button>}{batch?.failures[active] && !batch.failures[active]?.photo?.result.contactColumns?.length && <p className="ecg-r-error" role="alert">{researchMessage(batch.failures[active]!.code, language)}</p>}<PhotoInput key={`${active}:${sheet?.revision ?? 0}`} sheet={sheet ? { file: sheet.file, fingerprint: sheet.fingerprint, crop: sheet.crops[active], speed: sheet.speed, gain: sheet.gain, reference: sheet.gridReference, optical:!!sheet.gridReference&&sheet.gridReference===sheet.opticalGrid } : undefined} language={language} initialDraft={batch?.failures[active]?.draft} edgePreview={batch?.failures[active]?.photo} lead={active} current={photos[active]}
               fingerprints={sequence.filter((item) => item !== active).flatMap((item) => photos[item]?.fingerprint ?? [])}
               onAccept={accept} onRemove={() => setPhotos({ ...photos, [active]: undefined })} /></div>}
           </>}

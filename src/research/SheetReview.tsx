@@ -49,11 +49,14 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
   const { zoom, setZoom, scroll } = useImageZoom();
   const drag = useRef<{ x: number; y: number; crop: Crop; action: 'move' | HandleDir } | null>(null);
   const imageArea = useRef<HTMLDivElement>(null);
-  const pulseMm = pulseGainMm(source.structure, source.paper, source.gridReference);
+  const proposed=source.gridReference??source.automaticGrid
+  const pulseMm = pulseGainMm(source.structure, source.paper, proposed);
   const pulseMismatch = pulseMm !== null && Math.abs(pulseMm - source.gain) > source.gain * .15;
   const printed = source.printedCalibration;
   const scaleConflict = printed?.reviewSpeed || printed?.reviewGain || pulseMismatch ||
     (printed?.speed && printed.speed !== source.speed) || (printed?.gain && printed.gain !== source.gain);
+  const candidate=source.gridReference??(url&&!scaleConflict?source.automaticGrid:undefined)
+  const preview=candidate&&!source.gridReference&&url?candidate:undefined
   function reconstruct(next: SheetSource) {
     const activeMap = Object.fromEntries(enabledVisible.map(lead => [lead, next.crops[lead]]));
     if (next.layout && enabledVisible.length > 0) learnLayout(next.structure, next.layout, activeMap);
@@ -100,7 +103,7 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
     speedEdited:source.speedEdited||!!value.speed,gainEdited:source.gainEdited||!!value.gain,
     automaticGrid:source.gridReference??source.automaticGrid,gridReference:undefined,
   })
-  const canAdvance=!busy&&reviewed&&!!source.gridReference&&enabledVisible.length>0
+  const canAdvance=!busy&&reviewed&&!!candidate&&enabledVisible.length>0
   return <section className="ecg-sheet-review simple-review" aria-label={es?'Verificar derivaciones':'Verify leads'}>
     <div className="ecg-sheet-main">
       <div className="ecg-sheet-toolbar">
@@ -224,16 +227,24 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
           {[5,10,20].map(n=><option key={n} value={n}>{n} mm/mV</option>)}
         </select></label>
       </div>
+      {preview&&<div className="grid-suggestion">
+        <svg viewBox={`${preview.left-(preview.right-preview.left)*.22} ${preview.top-(preview.bottom-preview.top)*.22} ${(preview.right-preview.left)*1.44} ${(preview.bottom-preview.top)*1.44}`} preserveAspectRatio="none" role="img" aria-label={es?'Cuadro propuesto en el ECG original':'Proposed square on original ECG'}>
+          <image href={url!} width="100" height="100" preserveAspectRatio="none"/>
+          <rect x={preview.left} y={preview.top} width={preview.right-preview.left} height={preview.bottom-preview.top} fill="none" stroke="#621d36" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeDasharray="5 3"/>
+        </svg>
+        <div><strong>{es?'Cuadrícula detectada':'Grid detected'}</strong>
+        <p>{es?'Comprueba que el marco cubra 5 × 5 cuadros pequeños.':'Check that the frame covers 5 × 5 small squares.'}</p></div>
+      </div>}
       <button type="button" className="ecg-r-secondary grid-check" disabled={busy} onClick={onCalibrate}>
-        {source.gridReference?(es?'✓ Cuadrícula verificada · Ajustar':'✓ Grid verified · Adjust'):(es?'Verificar cuadrícula':'Verify grid')}
+        {source.gridReference?(es?'✓ Cuadrícula verificada · Ajustar':'✓ Grid verified · Adjust'):preview?(es?'Ajustar cuadrícula':'Adjust grid'):(es?'Verificar cuadrícula':'Verify grid')}
       </button>
-      <p role="status">{busy?(es?'Leyendo el ECG…':'Reading ECG…'):!source.gridReference?(es?'Ajusta el recuadro azul a un cuadro grande de 5 × 5 mm.':'Fit the blue box to a large 5 × 5 mm square.'):null}</p>
+      <p role="status">{busy?(es?'Leyendo el ECG…':'Reading ECG…'):!candidate?(es?'Ajusta el recuadro azul a un cuadro grande de 5 × 5 mm.':'Fit the blue box to a large 5 × 5 mm square.'):null}</p>
       {!busy&&scaleConflict&&<p className="review-alert">{es?'Comprueba la escala impresa. Si varía entre derivaciones, usa fotos individuales.':'Check the printed scale. Use individual photos if scales differ between leads.'}</p>}
       {!busy&&(source.layoutAmbiguous||pending.length>0)&&<p className="review-alert">{es?'Comprueba la posición de ':'Check placement of '}{(source.layoutAmbiguous?enabledVisible:pending).map(l=>leadName(l,language)).join(', ')}.</p>}
-      <label className="review-confirm"><input type="checkbox" disabled={busy||!source.gridReference} checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/>
-        {es?'Verifiqué las derivaciones de colores, la velocidad y la ganancia en el ECG original.':'I checked the colored leads, speed and gain against the original ECG.'}
+      <label className="review-confirm"><input type="checkbox" disabled={busy||!candidate} checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/>
+        {es?'Verifiqué la cuadrícula, las derivaciones de colores, la velocidad y la ganancia en el ECG original.':'I checked the grid, colored leads, speed and gain against the original ECG.'}
       </label>
-      <button type="button" className="ecg-r-primary" disabled={!canAdvance} onClick={()=>reconstruct({...source,calibrationByLead:undefined,confirmed:Object.fromEntries(enabledVisible.map(l=>[l,true]))})}>
+      <button type="button" className="ecg-r-primary" disabled={!canAdvance} onClick={()=>reconstruct({...source,gridReference:candidate,calibrationByLead:undefined,confirmed:Object.fromEntries(enabledVisible.map(l=>[l,true]))})}>
         {es?'Reconstruir ECG':'Reconstruct ECG'}
       </button>
     </aside>

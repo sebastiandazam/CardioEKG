@@ -76,7 +76,7 @@ export function BatchPreview({
           </>
         )}
         {failure && !isScaleProblem(failure.code) && (
-          <p className="ecg-r-error">{researchMessage(failure.code, language)}</p>
+          <p className="ecg-r-error">{researchMessage(photo?.result.contactColumns?.length&&failure.code==='clippedTrace'?'edgeContact':failure.code, language)}</p>
         )}
         {!photo && !failure && <p className="ecg-r-muted">{es ? 'Se dibujará automáticamente.' : 'Will be drawn automatically.'}</p>}
         {!running && (

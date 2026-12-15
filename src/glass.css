@@ -200,3 +200,7 @@ body #root main .viewer-tabs button[role=tab][aria-selected=true]:focus-visible{
  body #root main .case-pager select{padding-inline:5px;max-width:32vw}
  body #root main .case-pager .button{padding:6px 3px;min-width:0}
 }
+
+#root .grid-suggestion{display:flex;align-items:center;gap:12px;background:white;border:1px solid var(--line);border-radius:14px;padding:10px;margin-block:10px}
+#root .grid-suggestion svg{width:clamp(84px,24vw,116px);aspect-ratio:1;flex:none;border-radius:9px;background:white}
+#root .grid-suggestion p{font-size:.91rem;line-height:1.42;margin:4px 0 0}

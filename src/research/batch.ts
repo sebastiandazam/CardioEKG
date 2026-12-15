@@ -6,7 +6,7 @@ import type { WorkerResponse, WorkerTask } from './protocol';
 import type { ResearchMessage } from './locale';
 export type BatchFailure = { code: ResearchMessage; photo?: AcceptedPhoto;draft?:RasterDraft };
 export type BatchResult = { lead:CaptureLead; photo:AcceptedPhoto; status:'ready' } | { lead:CaptureLead; status:'failed'; failure:BatchFailure };
-export interface BatchRequest { file:File; fingerprint:string; crops:Partial<Record<CaptureLead,Crop>>; speed:Calibration['speed']; gain:Calibration['gain'];reference?:Crop;automaticReference?:Crop;calibrationByLead?:Partial<Record<CaptureLead,{speed:Calibration['speed'];gain:Calibration['gain']}>> }
+export interface BatchRequest { file:File; fingerprint:string; crops:Partial<Record<CaptureLead,Crop>>; speed:Calibration['speed']; gain:Calibration['gain'];reference?:Crop;optical?:boolean;automaticReference?:Crop;calibrationByLead?:Partial<Record<CaptureLead,{speed:Calibration['speed'];gain:Calibration['gain']}>> }
 
 /** Sequential workers bound memory on mobile; unchanged successful crops are reused. */
 export async function reconstructSheet(
@@ -25,7 +25,7 @@ export async function reconstructSheet(
       emit({lead,status:'ready',photo:cached},++done,entries.length);continue;
     }
     try {
-      let response=await run({kind:'photo',photo:request.file,crop,calibration:{speed,gain,...(request.reference?dimensionsFromReference(crop,request.reference):{widthMm:null,heightMm:null})}},signal);
+      let response=await run({kind:'photo',photo:request.file,crop,calibration:{speed,gain,...(request.optical&&request.reference?{source:'paper-grid' as const}:{}),...(request.reference?dimensionsFromReference(crop,request.reference):{widthMm:null,heightMm:null})}},signal);
       if(signal.aborted)return;
       if(!request.reference&&request.automaticReference&&response.kind==='photo-draft'&&canUseAutomaticReference(response.code)) {
         response=await run({kind:'photo',photo:request.file,crop,calibration:{speed,gain,...dimensionsFromReference(crop,request.automaticReference),source:'paper-grid'}},signal);

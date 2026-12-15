@@ -46,6 +46,8 @@ export interface DigitizedTrace extends Trace {
   gain: Calibration['gain'];
   warning: string | null;
   warningCode?: ResearchMessage;
+  contactColumns?: number[];
+  contactEdges?: {top:boolean;bottom:boolean};
 }
 
 export interface Crop {
@@ -296,6 +298,11 @@ function withoutPeripheralLabels(ink:Float32Array,width:number,height:number) {
     if(sum>bestRowSum){bestRowSum=sum;bestRow=y;}
   }
   const margin=Math.max(4,height*.06);
+  const contactEdges={top:false,bottom:false}
+  const contacts:number[]=[]
+  const offRow:{indices:Int32Array;left:number;right:number}[]=[]
+  const main=new Uint8Array(width)
+  const minDepth=Math.max(6,Math.round(height*.10))
   const clean=ink.slice(),seen=new Uint8Array(ink.length),queue=new Int32Array(ink.length);
   for(let at=0;at<ink.length;at++) {
     if(seen[at]||ink[at]<=.24)continue;
@@ -313,11 +320,58 @@ function withoutPeripheralLabels(ink:Float32Array,width:number,height:number) {
     const isPeripheral=bottom<height*.28||top>height*.76;
     const isOffBaseline=(bottom<bestRow-margin||top>bestRow+margin)&&(left<width*.38||isPeripheral);
     const isLabelSized=w>=2&&h>=4&&w<Math.max(height*.65,width*.16)&&h<height*.36&&count<width*height*.02;
+    // Test narrow intrusions against the connected trace, not just the
+    // crop rectangle. Never erase an ink branch attached to the main trace.
+    const touches=top<=1||bottom>=height-2
+    if(touches&&w>=width*.20&&h>=minDepth){
+      for(let i=0;i<count;i++){
+        const p=queue[i],y=Math.floor(p/width),x=p%width
+        if((y>1&&y<height-2)||ink[p]<.38||x<2||x>=width-2)continue
+        const step=y<=1?1:-1
+        // Follow a sloping stroke even when only one pixel reaches an edge.
+        let col=x,depth=1
+        for(;depth<minDepth;depth++){
+          const offset=(y+step*depth)*width
+          if(ink[offset+col]>.24)continue
+          if(col>0&&ink[offset+col-1]>.24)col--
+          else if(col+1<width&&ink[offset+col+1]>.24)col++
+          else break
+        }
+        if(depth>=minDepth){contacts.push(x);contactEdges[y<=1?'top':'bottom']=true}
+      }
+    }
+    if(w>=width*.20&&top<=bestRow+margin&&bottom>=bestRow-margin){
+      for(let i=0;i<count;i++)main[queue[i]%width]=1
+    }else if(touches&&w<width*.12&&h>=minDepth&&(bottom<bestRow-margin||top>bestRow+margin)){
+      offRow.push({indices:queue.slice(0,count),left,right})
+      continue
+    }
     if(isLabelSized&&(isPeripheral||isOffBaseline)) {
       for(let i=0;i<count;i++)clean[queue[i]]=0;
     }
   }
-  return clean;
+  // Remove a detached neighbour only where a continuous target already
+  // occupies every column. A gap is not evidence for a second signal.
+  for(const part of offRow){
+    if(main.subarray(part.left,part.right+1).every(Boolean)){
+      for(const i of part.indices)clean[i]=0
+    }
+  }
+  // Two sustained, separated paths can occur when widening a crop reveals
+  // the neighbouring baseline. A continuous vertical QRS counts only once.
+  let parallel=0
+  for(let x=0;x<width;x++){
+    let last=-1
+    for(let y=0;y<height;y++){
+      if(clean[y*width+x]<=.38)continue
+      if(last>=0&&y-last>height*.18){parallel++;break}
+      last=y
+    }
+  }
+  const multipleRows=parallel>width*.35
+  contacts.sort((a,b)=>a-b)
+  const contactColumns=contacts.filter((x,i)=>!i||x-contacts[i-1]>3)
+  return {clean,contactColumns,contactEdges,multipleRows};
 }
 
 function extractPoints(
@@ -328,7 +382,8 @@ function extractPoints(
   height: number,
 ) {
   const originalInk = ink;
-  ink=withoutPeripheralLabels(ink,width,height);
+  const separated=withoutPeripheralLabels(ink,width,height);
+  ink=separated.clean;
   let previous = new Float32Array(height);
   let next = new Float32Array(height);
   const history = new Int16Array(width * height);
@@ -432,7 +487,7 @@ function extractPoints(
     }
   }
   return {
-    clippedPeak, points: centerStroke(ink, points, width, height),
+    clippedPeak, multipleRows:separated.multipleRows, contactColumns:separated.contactColumns,contactEdges:separated.contactEdges, points: centerStroke(ink, points, width, height),
     coverage: darkPoints / width, edges: edgePoints / width, jumps: jumps / width, longestGap, longestEdgeRun,
   };
 }
@@ -480,15 +535,19 @@ export function digitize(
     throw new ResearchError('atypicalScale');
   }
 
-  const { points, coverage, edges, jumps, longestGap, longestEdgeRun, clippedPeak } = extractPoints(ink, grayRows, grayColumns, width, height);
+  const { points, coverage, edges, jumps, longestGap, longestEdgeRun, clippedPeak, multipleRows, contactColumns, contactEdges } = extractPoints(ink, grayRows, grayColumns, width, height);
   const baseline = quantile(points, 0.5);
   const mv = points.map((point) => (baseline - point) / (pxPerMmY * calibration.gain));
   const excursion = quantile(points, 0.98) - quantile(points, 0.02);
   const drift = Math.abs(quantile(points.slice(0, Math.floor(width / 4)), 0.5)
     - quantile(points.slice(-Math.floor(width / 4)), 0.5));
   let warningCode: ResearchMessage | undefined;
-  if (clippedPeak || longestEdgeRun >= Math.max(3,Math.ceil(width*.003))) {
+  if(multipleRows){
+    warningCode='multipleRows';
+  } else if (clippedPeak || longestEdgeRun >= Math.max(3,Math.ceil(width*.003))) {
     warningCode = 'clippedTrace';
+  } else if (contactColumns.length) {
+    warningCode='edgeContact';
   } else if (coverage < 0.85 || longestGap / width > 0.045) {
     warningCode = 'interruptedTrace';
   } else if (jumps > .012) {
@@ -499,7 +558,7 @@ export function digitize(
   const quality = Math.max(0, Math.min(1, coverage - 2 * edges - 10 * jumps));
 
   return {
-    mv, seconds, quality, points, width, height, pxPerMmX, pxPerMmY, timeMm, voltageMm,
+    mv, seconds, quality, points, contactColumns, contactEdges, width, height, pxPerMmX, pxPerMmY, timeMm, voltageMm,
     gaps: 1 - coverage, calibration: manual && calibration.source!=='paper-grid' ? 'manual' : 'grid', gridUnitEvidence,
     speed: calibration.speed, gain: calibration.gain, warning: warningCode ? researchMessage(warningCode) : null, warningCode,
   };

@@ -23,6 +23,7 @@ export interface SheetSource {
   rhythmCandidates?: Partial<Record<Lead, Crop>>;
   gridReference?: Crop;
   automaticGrid?: Crop;
+  opticalGrid?: Crop;
   /** Where a large grid square was seen; only positions the manual calibration box. */
   gridHint?: Crop;
   layoutAmbiguous?: boolean;
@@ -127,7 +128,7 @@ export function SheetInput({ language, source, onChange, initialDocument, onDigi
       setBusy(false);
       const scanArea = detection.paper ?? {left:0,top:0,right:100,bottom:100};
       try {
-        const { hits, calibration, visualOnly } = await recognizeLeadLabels(file, control.signal, progress => {
+        const { hits, calibration, visualOnly, grid } = await recognizeLeadLabels(file, control.signal, progress => {
           if (!control.signal.aborted && currentSource.current?.fingerprint === fingerprint && currentSource.current.ocrStatus === 'working') emit({ ...currentSource.current, ocrProgress: progress });
         }, scanArea);
         if (control.signal.aborted || currentSource.current?.fingerprint !== fingerprint || currentSource.current.ocrStatus !== 'working') return;
@@ -157,7 +158,7 @@ export function SheetInput({ language, source, onChange, initialDocument, onDigi
             }
           : applyLeadLabels(crops, hits);
         // Printed "25 mm/s, 10 mm/mV" sets speed and gain unless the user already chose them for this file.
-        emit({ ...currentSource.current, ...refined, ...(calibration.speed && !previous && !currentSource.current.speedEdited ? { speed: calibration.speed } : {}), ...(calibration.gain && !previous && !currentSource.current.gainEdited ? { gain: calibration.gain } : {}), printedCalibration: calibration, visualOnly, confirmed: {}, ocrStatus: 'ready', ocrProgress: 1, revision: ++revision.current });
+        emit({ ...currentSource.current, ...refined, ...(calibration.speed && !previous && !currentSource.current.speedEdited ? { speed: calibration.speed } : {}), ...(calibration.gain && !previous && !currentSource.current.gainEdited ? { gain: calibration.gain } : {}), opticalGrid: grid, automaticGrid: currentSource.current.automaticGrid ?? grid, printedCalibration: calibration, visualOnly, confirmed: {}, ocrStatus: 'ready', ocrProgress: 1, revision: ++revision.current });
       } catch {
         if (!control.signal.aborted && currentSource.current?.fingerprint === fingerprint && currentSource.current.ocrStatus === 'working') emit({ ...currentSource.current, ocrStatus: 'failed' });
       }

@@ -274,3 +274,39 @@ test('warns for a narrow off-image peak even if path search bridges its missing 
   for(const x of [10,11]) for(let y=0;y<92;y++) rgba.set([16,16,16,255],(y*width+x)*4);
   assert.equal(digitize(rgba,width,height,calibration).warningCode,'clippedTrace');
 });
+
+
+test('rejects a single joined peak on either edge and locates the contact for review',()=>{
+  for(const top of [true,false])for(const x of [40,120,338,650,840])for(const thickness of [1,2,3]){
+    const {width,height,rgba,points}=photo()
+    for(let j=0;j<thickness;j++){
+      const from=top?0:points[x+j],to=top?points[x+j]:height-1
+      for(let y=from;y<=to;y++)rgba.set([20,20,20,255],4*(y*width+x+j))
+    }
+    const result=digitize(rgba,width,height,calibration)
+    assert.ok(['clippedTrace','edgeContact'].includes(result.warningCode))
+    assert.deepEqual(result.contactEdges,{top,bottom:!top})
+    assert.ok(result.contactColumns.some(c=>Math.abs(c-x)<=thickness))
+  }
+})
+
+test('isolates detached neighbouring spikes without changing the intact trace',()=>{
+  const {width,height,rgba}=photo()
+  const original=digitize(rgba,width,height,calibration)
+  for(const top of [true,false])for(const thickness of [1,2,4])for(const depth of [20,45,72]){
+    const input=rgba.slice()
+    for(let x=74;x<width;x+=100)for(let j=0;j<thickness;j++)for(let i=0;i<depth;i++){
+      input.set([20,20,20,255],4*((top?i:height-i-1)*width+x+j))
+    }
+    const result=digitize(input,width,height,calibration)
+    assert.equal(result.warning,null)
+    assert.ok(result.points.every((p,i)=>Math.abs(p-original.points[i])<2))
+  }
+})
+
+test('widening a crop to include two connected baselines cannot silently become a valid reading',()=>{
+ const {rgba,width,height}=photo()
+ for(let x=0;x<width;x++)for(let j=0;j<2;j++)rgba.set([12,12,12,255],4*((150+j)*width+x))
+ for(let y=90;y<151;y++)rgba.set([12,12,12,255],4*(y*width+278))
+ assert.equal(digitize(rgba,width,height,calibration).warningCode,'multipleRows')
+})
