@@ -1,3 +1,4 @@
+import { version as appVersion } from '../package.json'
 import {PreexcitationPanel} from './ecg/PreexcitationPanel';
 import {ClinicalDisclaimer} from './ClinicalDisclaimer';
 import { PresumptivePanel } from './ecg/knowledge/PresumptivePanel';
@@ -251,7 +252,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
     const serializedRhythmTrace=serializeTrace(item.rhythmTrace);
     const payload={
       schemaVersion:1,
-      appVersion:'v24.0',
+      appVersion:'v' + appVersion,
       freeTextOmitted: true,
       exportedYear:new Date().getUTCFullYear(),
       language,
@@ -850,7 +851,7 @@ function App() {
     </header>
     <aside className="experimental-release" aria-label={language === 'es' ? 'Estado experimental y privacidad' : 'Experimental status and privacy'}>
       <div className="release-settings">
-        <strong className="release-version">v24.0</strong>
+        <strong className="release-version">v{appVersion}</strong>
         <fieldset className="privacy-mode-picker">
           <legend className="sr-only">{language === 'es' ? 'Modo de consulta' : 'Consultation mode'}</legend>
           <label>
