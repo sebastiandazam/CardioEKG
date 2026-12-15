@@ -634,10 +634,10 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
         <p className="card tab-pending" role="status">{language === 'es' ? 'El motor está calculando las medidas. Al terminar podrás revisar el resumen clínico.' : 'The engine is calculating measurements. You will be able to review the clinical summary once finished.'}</p>
       </div>
     )}
-    {pythonState.status === 'ready' && (
-      <div className="viewer-tabpanel viewer-evidence-stack" role="tabpanel" hidden={activeTab !== 'evidence'}>
+    {pythonState.status === 'ready' && activeTab === 'evidence' && (
+      <div className="viewer-tabpanel viewer-evidence-stack" role="tabpanel">
         <Evidence key={item.pattern + language} localMode={localMode} analysis={analysis} context={context} externalEvidence={externalEvidence} onExternalEvidence={setExternalEvidence} recordingContext={recordingContext}/>
-        {!localMode && activeTab === 'evidence' && (
+        {!localMode && (
           <LazyErrorBoundary language={language} onHome={onHome} resetKey={item.id}>
             <Suspense fallback={null}>
               <DiagnosticAI item={analysisItem} analysis={analysis} language={language} recordingContext={recordingContext}/>

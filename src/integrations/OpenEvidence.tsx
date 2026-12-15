@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { openEvidenceUrl } from '../evidence';
 import { evidenceCitations, makeEvidenceNote } from './evidenceNote';
 import type { ExternalEvidenceNote } from './evidenceNote';
@@ -17,7 +17,12 @@ export function OpenEvidencePanel({
   onChange?: (note: ExternalEvidenceNote | undefined) => void;
 }) {
   const es = language === 'es';
+  const [open, setOpen] = useState(false);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+
+  useEffect(() => {
+    setOpen(!localMode);
+  }, [localMode]);
 
   async function copy() {
     if (!prompt) return;
@@ -29,27 +34,57 @@ export function OpenEvidencePanel({
     }
   }
 
+  function consult() {
+    setOpen(true);
+    void copy();
+  }
+
+  const newWindow = <a className="button button--subtle" href={openEvidenceUrl} target="_blank" rel="noopener noreferrer">
+    {es ? 'Abrir en ventana nueva' : 'Open in new window'} ↗
+  </a>;
+
   return (
     <section className="card oe-card" aria-label={es ? 'Resumen del ECG' : 'ECG summary'}>
       <h2>{localMode ? (es ? 'Resumen del ECG' : 'ECG summary') : (es ? 'Resumen OpenEvidence' : 'OpenEvidence summary')}</h2>
-      {prompt && <div className="oe-prompt-box">
+      {(prompt || !localMode) && <div className="oe-prompt-box">
         <div className="oe-actions">
-          <button type="button" className="button button--primary" onClick={() => void copy()}>
-            {es ? 'Copiar prompt' : 'Copy prompt'}
-          </button>
-          {!localMode && <a className="button button--subtle" href={openEvidenceUrl} target="_blank" rel="noopener noreferrer">
-            {es ? 'Abrir OpenEvidence' : 'Open OpenEvidence'} ↗
-          </a>}
+          {!localMode && <button type="button" className="button button--primary" onClick={consult}>
+            {es ? 'Consultar OpenEvidence aquí' : 'Consult OpenEvidence here'}
+          </button>}
+          {prompt && <button type="button" className={localMode ? 'button button--primary' : 'button button--subtle'} onClick={() => void copy()}>
+            {es ? 'Copiar pregunta' : 'Copy question'}
+          </button>}
+          {!localMode && !open && newWindow}
           <span role="status">{copyStatus === 'copied' ? (es ? 'Copiado' : 'Copied') : copyStatus === 'failed' ? (es ? 'Selecciona y copia el texto' : 'Select and copy the text') : ''}</span>
         </div>
-        <label>
+        {prompt && <label>
           {es ? 'Prompt preparado' : 'Prepared prompt'}
           <textarea readOnly rows={6} value={prompt} onFocus={event => event.currentTarget.select()} />
-        </label>
+        </label>}
         {!localMode && <p className="prompt-sharing-note">{es ? 'Revisa el texto antes de pegarlo en OpenEvidence. Usa solo ejemplos autorizados sin datos identificables.' : 'Review the text before pasting it into OpenEvidence. Use authorized examples without identifiable data.'}</p>}
       </div>}
 
-      {onChange && (
+      {!localMode && open && <div className="oe-frame">
+        <div className="oe-frame-bar">
+          <strong>OpenEvidence</strong>
+          <div className="oe-frame-bar-actions">
+            {newWindow}
+            <button type="button" className="button button--subtle" onClick={() => setOpen(false)}>
+              {es ? 'Cerrar panel' : 'Close panel'}
+            </button>
+          </div>
+        </div>
+        <iframe
+          src={openEvidenceUrl}
+          title="OpenEvidence"
+          referrerPolicy="no-referrer"
+          allow="clipboard-write"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+        />
+        <p>{es ? 'Pega la pregunta en OpenEvidence. Si el panel queda en blanco, abre una ventana nueva.' : 'Paste the question into OpenEvidence. If the panel stays blank, open a new window.'}</p>
+      </div>}
+
+      {!localMode && onChange && (
         <div className="oe-save-box">
           <h4>{es ? 'Guardar respuesta de OpenEvidence en este caso' : 'Keep an OpenEvidence response with this case'}</h4>
           <p className="oe-save-note">
