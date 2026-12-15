@@ -42,6 +42,7 @@ import './style.css'
 import './redesign.css'
 import './brand.css'
 import './workspace.css'
+import './controls.css'
 import { BrandLogo } from './BrandLogo'
 
 const researchEnabled = import.meta.env.MODE === 'research' && import.meta.env.VITE_APPROVED_RESEARCH === '1'
@@ -816,16 +817,22 @@ function App() {
       </div>
     </header>
     <aside className="experimental-release" aria-label={language === 'es' ? 'Estado experimental y privacidad' : 'Experimental status and privacy'}>
-      <strong>v23.4</strong>
-      <label className="privacy-mode-picker">
-        {language === 'es' ? 'Modo' : 'Mode'}
-        <select value={localMode ? 'local' : 'external'} onChange={event => setLocalMode(event.target.value === 'local')}>
-          <option value="local">{language === 'es' ? 'Local' : 'Local'}</option>
-          <option value="external">{language === 'es' ? 'Consulta externa' : 'External consultation'}</option>
-        </select>
-      </label>
+      <div className="release-settings">
+        <strong className="release-version">v23.4</strong>
+        <fieldset className="privacy-mode-picker">
+          <legend className="sr-only">{language === 'es' ? 'Modo de consulta' : 'Consultation mode'}</legend>
+          <label>
+            <input className="sr-only" type="radio" name="consultation-mode" checked={localMode} onChange={() => setLocalMode(true)}/>
+            <span><Icon name="lock"/>Local</span>
+          </label>
+          <label>
+            <input className="sr-only" type="radio" name="consultation-mode" checked={!localMode} onChange={() => setLocalMode(false)}/>
+            <span><Icon name="external"/>{language === 'es' ? 'Consulta externa' : 'External consultation'}</span>
+          </label>
+        </fieldset>
+      </div>
       {(intake || item) && (
-        <button type="button" className="hipaa-purge-btn" onClick={discardCase} title={language === 'es' ? 'Purga todos los trazados y notas de esta sesión (auto-limpieza 15 min)' : 'Purge all tracings and notes from this session (15-min auto-clear)'}>
+        <button type="button" className="button button--subtle button--danger-subtle hipaa-purge-btn" onClick={discardCase} title={language === 'es' ? 'Purga todos los trazados y notas de esta sesión (auto-limpieza 15 min)' : 'Purge all tracings and notes from this session (15-min auto-clear)'}>
           {language === 'es' ? 'Limpiar sesión' : 'Purge session'}
         </button>
       )}

@@ -1,0 +1,193 @@
+:root {
+  --control-ink: #5b2340;
+  --control-border: #ddc0ca;
+  --control-surface: #fffaf9;
+  --control-hover: #f7e6e9;
+  --control-selected: #f4dce5;
+  --control-active-ink: #741638;
+  --control-focus: #9a2250;
+  --control-radius: 12px;
+  --control-height: 44px;
+}
+
+/* Action buttons share the same shape across landing, capture, viewer and report. */
+:is(.button, .ecg-r-primary, .ecg-r-secondary, .ecg-r-quiet,
+    .ecg-r-upload, .intake-back, .intake-next, .heart3d-remote) {
+  min-block-size: var(--control-height);
+  max-inline-size: 100%;
+  border-radius: var(--control-radius);
+  line-height: 1.25;
+  font-weight: 680;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.landing-actions button {
+  min-block-size: var(--control-height);
+  max-inline-size: 100%;
+  border-radius: var(--control-radius);
+}
+
+:is(.button--subtle, .intake-back, .heart3d-remote),
+.case-content .ecg-r-shell .ecg-r-secondary,
+.case-content .case-bar .button--subtle {
+  color: var(--control-ink);
+  border: 1px solid var(--control-border);
+  background: var(--control-surface);
+}
+
+.button--primary,
+.case-content .button--primary,
+.case-content .ecg-r-shell .ecg-r-primary,
+.intake .intake-next {
+  color: #fff;
+  background: var(--brand-gradient);
+  border: 1px solid #93223b;
+  box-shadow: inset 0 1px 0 #ffffff35, 0 3px 8px #68153826;
+}
+
+:is(.button, .ecg-r-primary, .ecg-r-secondary, .ecg-r-quiet,
+    .ecg-r-upload, .intake-back, .intake-next, .heart3d-remote) {
+  transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease, filter .16s ease;
+}
+
+@media (hover: hover) {
+  :is(.button--subtle, .intake-back, .heart3d-remote):hover:not(:disabled),
+  .case-content .ecg-r-shell .ecg-r-secondary:hover:not(:disabled),
+  .case-content .case-bar .button--subtle:hover:not(:disabled) {
+    background: var(--control-hover);
+    border-color: #bb8da0;
+  }
+  :is(.button--primary, .ecg-r-primary, .intake-next):hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
+}
+
+/* Keep utility controls compact without losing the selected or keyboard-focus state. */
+:is(.viewer-tabs, .analysis-subtabs, .lead-controls, .study-tabs, .study-filter-chips,
+    .capture-mode-tabs, .ecg-batch-mode-group, .ecg-batch-lead-pills, .ecg-r-leads,
+    .heart3d-tabs, .heart3d-camera) button {
+  min-block-size: 38px;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+:is(.viewer-tabs, .analysis-subtabs, .study-tabs, .study-filter-chips, .capture-mode-tabs,
+    .ecg-batch-mode-group, .ecg-batch-lead-pills, .heart3d-tabs)
+button:is([aria-selected="true"], [aria-pressed="true"]) {
+  background: var(--control-selected);
+  color: var(--control-active-ink);
+  border-color: #bd8ca1;
+}
+
+:is(.heart3d-tabs, .heart3d-camera) button:not([aria-pressed="true"]),
+.ecg-r-shell button.ecg-r-secondary[aria-pressed="false"] {
+  background: var(--control-surface);
+  color: var(--control-ink);
+  border-color: var(--control-border);
+}
+
+#root :is(.case-content, .topbar, .experimental-release, .landing-page, .site-footer)
+:is(button, a, select, summary):focus-visible,
+.privacy-mode-picker input:focus-visible + span {
+  outline: 3px solid var(--control-focus);
+  outline-offset: 2px;
+}
+
+#root .landing-actions button:focus-visible { outline-color: #ffe2cd; }
+
+:is(.case-content, .topbar, .landing-page) button:disabled,
+.case-content select:disabled {
+  cursor: not-allowed;
+  opacity: .58;
+  filter: none;
+}
+
+.case-content select {
+  min-block-size: var(--control-height);
+  max-inline-size: 100%;
+  padding: .45rem .65rem;
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius);
+  background-color: var(--control-surface);
+  color: var(--control-ink);
+}
+
+#root > .experimental-release {
+  padding-block: 6px;
+  background: linear-gradient(100deg, #fff6f6, #fae8ea);
+  border-bottom: 1px solid var(--control-border);
+  color: var(--control-ink);
+}
+
+.release-settings {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .75rem;
+}
+
+.release-version { font-size: .75rem; }
+
+.privacy-mode-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .2rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius);
+  background: #fff7f8;
+}
+
+.privacy-mode-picker label { display: block; cursor: pointer; }
+.privacy-mode-picker span {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  min-block-size: 38px;
+  padding: .35rem .65rem;
+  border-radius: 8px;
+  color: var(--control-ink);
+  font-size: .82rem;
+  font-weight: 650;
+}
+.privacy-mode-picker svg { inline-size: 16px; block-size: 16px; flex: none; }
+.privacy-mode-picker label:hover span { background: var(--control-hover); }
+.privacy-mode-picker input:checked + span {
+  color: #fff;
+  background: linear-gradient(110deg, #711635, #972440);
+}
+.experimental-release .hipaa-purge-btn {
+  padding-inline: .75rem;
+  min-block-size: 40px;
+}
+
+.express-bar { background: linear-gradient(120deg, #fffbfa, #f9ebee); border-color: var(--control-border); }
+.express-bar .button { justify-content: space-between; font-size: .87rem; }
+.express-bar .express-toggle { justify-content: flex-start; }
+.express-bar .express-toggle[aria-expanded="true"] {
+  background: var(--control-selected);
+  color: var(--control-active-ink);
+}
+.express-toggle .express-chevron { margin-inline-start: auto; }
+.express-toggle[aria-expanded="true"] .express-chevron { transform: rotate(90deg); }
+
+@media (pointer: coarse) {
+  :is(.viewer-tabs, .analysis-subtabs, .lead-controls, .study-tabs, .capture-mode-tabs,
+      .ecg-batch-mode-group, .ecg-batch-lead-pills, .ecg-r-leads, .heart3d-tabs, .heart3d-camera) button,
+  .privacy-mode-picker span { min-block-size: var(--control-height); }
+}
+
+@media (max-width: 560px) {
+  .express-bar > .button { flex: 1 1 100%; }
+  .experimental-release .hipaa-purge-btn { margin-inline-start: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.button, .ecg-r-primary, .ecg-r-secondary, .ecg-r-quiet,
+      .ecg-r-upload, .intake-back, .intake-next, .heart3d-remote) { transition: none; }
+}

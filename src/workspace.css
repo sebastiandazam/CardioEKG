@@ -831,6 +831,4 @@ body > .experimental-release {
 
 
 
-.privacy-mode-picker { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
-.privacy-mode-picker select { max-width: 100%; min-height: 36px; color: #422032; background: #fff; border: 1px solid #d8b4c5; border-radius: 8px; padding-inline: .5rem; }
 .oe-prompt-box textarea { display: block; box-sizing: border-box; width: 100%; max-width: 100%; }
