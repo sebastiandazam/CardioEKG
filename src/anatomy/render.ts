@@ -1,3 +1,4 @@
+import {creases} from './dissection'
 import {clipVector} from './geometry';
 import type {ClipPlane} from './geometry';
 export type Vector = [number, number, number]
@@ -9,7 +10,7 @@ export type Mesh = {
   color: Vector
   activation?: Float32Array
 }
-export type Camera = { yaw: number; pitch: number; zoom: number }
+export type Camera = { yaw: number; pitch: number; zoom: number; center?:Vector; scale?:number }
 export type Mode = 'surface' | 'inside' | 'conduction' | 'axis'
 export type Layer = { color: Vector; opacity?: number; light?: number; emission?: number; wave?: number; reverse?: boolean; waveColor?: Vector; disorganized?: boolean; contraction?: number }
 type Matrix = Float32Array
@@ -37,17 +38,22 @@ function cameraMatrix(camera: Camera, aspect: number): Matrix {
   return multiply(projection, translation)
 }
 
-function rotation({ yaw, pitch }: Camera): Matrix {
+function rotation({ yaw, pitch, center=[0,0,0], scale=1 }: Camera): Matrix {
   const cx = Math.cos(pitch)
   const sx = Math.sin(pitch)
   const cy = Math.cos(yaw)
   const sy = Math.sin(yaw)
-  return new Float32Array([
+  const orbit=new Float32Array([
     cy, sx * sy, -cx * sy, 0,
     0, cx, sx, 0,
     sy, -sx * cy, cx * cy, 0,
     0, 0, 0, 1,
   ])
+  for(let row=0;row<3;row++)for(let i=0;i<3;i++){
+    orbit[4*i+row]*=scale
+    orbit[12+row]-=orbit[4*i+row]*center[i]
+  }
+  return orbit
 }
 
 export function project(point: Vector, camera: Camera, aspect: number): [number, number] {
@@ -61,6 +67,9 @@ export function project(point: Vector, camera: Camera, aspect: number): [number,
 }
 
 const vertex = `#version 300 es
+in float crease;
+out float recess;
+out vec3 rest;
 in vec3 position;
 in vec3 normal;
 in float activationPosition;
@@ -71,6 +80,8 @@ out vec3 surfaceNormal;
 out vec3 tissuePosition;
 out float pathPosition;
 void main() {
+  rest=position;
+  recess=crease;
   vec3 pos = position;
   if (contraction > 0.001) {
     pos.x *= 1.0 - contraction * 0.055;
@@ -85,6 +96,9 @@ void main() {
 
 const fragment = `#version 300 es
 precision highp float;
+in float recess;
+in vec3 rest;
+uniform float muscle;
 in vec3 surfaceNormal;
 in vec3 tissuePosition;
 in float pathPosition;
@@ -101,21 +115,43 @@ uniform vec3 waveColor;
 uniform float waveReverse;
 uniform float disorganized;
 out vec4 result;
+float hash3(vec3 p){
+  p=fract(p*vec3(.1031,.1030,.0973));
+  p+=dot(p,p.yxz+33.33);
+  return fract((p.x+p.y)*p.z);
+}
+float grain(vec3 p){
+  vec3 a=floor(p),u=fract(p);
+  u=u*u*(3.-2.*u);
+  vec3 x=vec3(1,0,0),y=x.yxz,z=x.yzx;
+  return mix(mix(mix(hash3(a),hash3(a+x),u.x),mix(hash3(a+y),hash3(a+y+x),u.x),u.y),
+             mix(mix(hash3(a+z),hash3(a+z+x),u.x),mix(hash3(a+z+y),hash3(a+z+y+x),u.x),u.y),u.z);
+}
 void main() {
   if(clipping > .5 && dot(vec4(tissuePosition,1.0),clipPlane)<0.0) discard;
   if (objectIndex > 0.0) { result = vec4(objectIndex / 255.0,0.0,0.0,1.0); return; }
   vec3 N = normalize(surfaceNormal) * (gl_FrontFacing ? 1.0 : -1.0);
-  float hemi = 0.5 + 0.5 * N.y;
-  vec3 ambient = mix(vec3(0.15, 0.11, 0.13), vec3(0.32, 0.27, 0.29), hemi);
-  vec3 keyDir = normalize(vec3(-0.48, 0.62, 0.78));
-  float diffuse = max(0.0, dot(N, keyDir));
-  float wrap = max(0.0, (dot(N, keyDir) + 0.35) / 1.35);
-  float fill = max(0.0, dot(N, normalize(vec3(0.78, -0.22, 0.36))));
-  float gloss = pow(max(dot(N, normalize(keyDir + vec3(0.0, 0.0, 1.0))), 0.0), 34.0);
-  float rim = pow(1.0 - max(0.0, abs(N.z)), 2.6);
-  vec3 lit = pigment * (ambient + diffuse * 0.68 + wrap * 0.23 + fill * 0.23 + emission)
-      + vec3(1.0, 0.84, 0.76) * (0.20 * gloss * detail)
-      + mix(pigment, vec3(0.75, 0.86, 1.0), 0.45) * (0.27 * rim * detail);
+  // Material coordinates stay attached during contraction and orbit.
+  float cloud=grain(rest*9.)-.5;
+  float fine=grain(rest*107.)-.5;
+  float fibre=sin(255.*(rest.x*.58+rest.y*.36+rest.z*.71+rest.y*rest.x*.35)+cloud*12.+fine*2.);
+  float fade=1.-smoothstep(.003,.013,length(fwidth(rest)));
+  vec3 base=pigment+vec3(.12,.095,.075)*(cloud+fade*fine*.8)*detail;
+  base+=muscle*vec3(.05,.028,.018)*fade*fibre;
+  N=normalize(N+vec3(fine,cloud,fibre*.35)*.075*fade*detail);
+  vec3 L=normalize(vec3(-.46,.75,.63));
+  float key=max(0.,dot(N,L));
+  float wrap=smoothstep(-.62,.64,dot(N,L));
+  float fill=max(0.,dot(N,normalize(vec3(.95,.04,.22))));
+  float gloss=max(0.,dot(N,normalize(L+vec3(0,0,1))));
+  float rim=pow(1.-abs(N.z),3.);
+  float sheen=(.15*pow(gloss,12.)+.28*pow(gloss,74.))*(1.+fine*.7)*detail;
+  vec3 lit=base*(vec3(.39,.29,.34)+.5*key+.28*wrap+.36*fill+emission);
+  lit+=vec3(1.,.83,.74)*sheen+vec3(.25,.31,.41)*rim*detail;
+  lit+=vec3(.14,.044,.026)*muscle*(1.-key)*wrap;
+  lit*=1.-.37*recess*detail;
+  if(clipping>.5 && abs(dot(vec4(tissuePosition,1.),clipPlane))<.004)
+    lit=mix(lit,vec3(1.,.72,.53),.68);
   float location = clamp(pathPosition,0.0,1.0);
   location = mix(location,1.0-location,waveReverse);
   float distanceToFront=(location-wave)/.145;
@@ -154,7 +190,7 @@ export function createHeartRenderer(canvas: HTMLCanvasElement) {
   if (!gl) throw new Error('WebGL 2 unavailable')
   const shader = program(gl)
   const uniform = Object.fromEntries(
-    ['model', 'camera', 'pigment', 'opacity', 'emission', 'detail', 'wave', 'waveBounds', 'objectIndex', 'waveColor', 'waveReverse', 'clipPlane', 'clipping', 'disorganized', 'contraction'].map(name => [name, gl.getUniformLocation(shader, name)]),
+    ['muscle','model', 'camera', 'pigment', 'opacity', 'emission', 'detail', 'wave', 'waveBounds', 'objectIndex', 'waveColor', 'waveReverse', 'clipPlane', 'clipping', 'disorganized', 'contraction'].map(name => [name, gl.getUniformLocation(shader, name)]),
   )
   let pickAt: ((x:number, y:number, selectable:string[])=>string|null)|undefined
   let objects: { mesh: Mesh; vao: WebGLVertexArrayObject; buffers: WebGLBuffer[]; bounds: [number,number]; center: Vector }[] = []
@@ -172,6 +208,7 @@ export function createHeartRenderer(canvas: HTMLCanvasElement) {
         const vao = gl.createVertexArray()!
         gl.bindVertexArray(vao)
         const buffers = [
+          ['crease',creases(mesh)] as const,
           ['position', mesh.positions] as const,
           ['normal', mesh.normals] as const,
           ['activationPosition',mesh.activation??(()=>{
@@ -184,7 +221,7 @@ export function createHeartRenderer(canvas: HTMLCanvasElement) {
           gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
           const attribute = gl.getAttribLocation(shader, name)
           gl.enableVertexAttribArray(attribute)
-          gl.vertexAttribPointer(attribute, name==='activationPosition'?1:3, gl.FLOAT, false, 0, 0)
+          gl.vertexAttribPointer(attribute, name==='activationPosition'||name==='crease'?1:3, gl.FLOAT, false, 0, 0)
           return buffer
         })
         const indices = gl.createBuffer()!
@@ -248,6 +285,7 @@ export function createHeartRenderer(canvas: HTMLCanvasElement) {
           if(picking&&!index)continue
           const opacity = picking?1:(object.layer.opacity ?? 1)
           if ((opacity < 1) !== transparent) continue
+          gl.uniform1f(uniform.muscle,/atrium|ventric|septum|wall|papillary/.test(object.mesh.id)?1:0)
           gl.uniform1f(uniform.objectIndex,index)
           gl.uniform3fv(uniform.pigment, object.layer.color)
           gl.uniform1f(uniform.opacity, opacity)

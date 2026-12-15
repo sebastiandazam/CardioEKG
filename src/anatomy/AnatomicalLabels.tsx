@@ -8,8 +8,8 @@ export function AnatomicalLabels({meshes,camera,view,selected,clip,isolate,width
  const ids=referenceIds(view,anchors.map(a=>a.id),selected,width<360?3:width<540?4:6);
  const labels=layoutReferenceLabels(ids.flatMap(id=>{if(isolate&&selected!==id)return [];const anchor=anchors.find(a=>a.id===id)!;return [{id,anchor:project(anchor.point,camera,aspect)}]}),width,height);
  // These directions rotate with the model, rather than relabeling screen left as patient right.
- const origin=project([0,0,0],camera,aspect);
- const direction=(p:Vector)=>{const end=project(p,camera,aspect),dx=(end[0]-origin[0])*aspect,dy=end[1]-origin[1],length=Math.hypot(dx,dy)||1;return [46+dx/length*26,42+dy/length*26] as const};
+ const basis={yaw:camera.yaw,pitch:camera.pitch,zoom:1};const origin=project([0,0,0],basis,aspect);
+ const direction=(p:Vector)=>{const end=project(p,basis,aspect),dx=(end[0]-origin[0])*aspect,dy=end[1]-origin[1],length=Math.hypot(dx,dy)||1;return [46+dx/length*26,42+dy/length*26] as const};
  const right=direction([-.3,0,0]),left=direction([.3,0,0]),superior=direction([0,.3,0]);
  const apex=useMemo(()=>{
   const apexMesh=meshes.find(mesh=>mesh.id==='left-ventricle')

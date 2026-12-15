@@ -178,3 +178,22 @@ body:has(.heart3d[data-expanded=true]) {overflow:hidden}
 .heart-card:has(.heart3d[data-night=true]) input {accent-color:#ff967e}
 .heart-card .heart3d .atlas-actions button {flex:1 1 auto}
 .heart3d[data-expanded=true] .atlas-actions button:first-child{max-width:calc(100vw - 32px)}
+.heart-card .heart3d .dissect-tools{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;padding:.65rem .75rem;border:1px solid #a9756c44;border-radius:14px;font-size:.9rem;line-height:1.45}
+.dissect-tools input{flex:1;min-width:76px;accent-color:#ad3341}
+.dissect-tools :is(small,span){flex:1 0 100%;font-size:.88rem}
+.heart-card .heart3d .atlas-selected{flex-wrap:wrap;gap:.4rem}
+.heart-card .heart3d .atlas-selected strong{flex:1 0 100%}
+.heart-card .heart3d .heart3d-stage{background:radial-gradient(ellipse at 50% 41%,#404354 0%,#202436 56%,#0e111c 100%)}
+.heart-card .heart3d[data-night=true] .heart3d-stage{background:radial-gradient(#26253a,#070814)}
+.heart-card .heart3d .heart3d-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(7rem,45%),1fr));gap:.35rem}
+.heart-card .heart3d .heart3d-tabs button{padding:.5rem .25rem;min-height:42px}
+.tour-steps{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;flex-basis:100%}
+.tour-steps b{margin-right:auto}
+@media(max-width:700px){
+ .heart-card .heart3d .heart3d-stage{order:-6}
+ .heart-card .heart3d .atlas-selected{order:-5}
+ .heart-card .heart3d .dissect-tools:has(.tour-steps,input){order:-4}
+ .heart-card .heart3d .heart3d-tabs{order:-3;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .heart-card .heart3d .heart3d-tabs button{font-size:.84rem;padding:.38rem .1rem}
+ .heart-card .heart3d .heart3d-reference-card{hyphens:manual}
+}

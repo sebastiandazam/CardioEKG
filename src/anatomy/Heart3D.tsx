@@ -1,3 +1,4 @@
+import {frameParts,inStudy,type StudyView} from './dissection'
 import {AnatomicalLabels} from './AnatomicalLabels';
 import {defaultAnatomySource} from './labelLayout';
 import {boundsFor} from './geometry';
@@ -188,7 +189,10 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
   const copy = phrases[language]
   const labelFor = (id: string) => structures[id]?.[language === 'es' ? 0 : 1] ?? id.replace(/-/g, ' ')
   const [view, setView] = useState<Mode>('surface')
-  const [camera, setCamera] = useState(home)
+  const [pose, setCamera] = useState(home)
+  const [step,setStep]=useState(-1)
+  const [study,setStudy]=useState<StudyView>('whole')
+  const [removed,setRemoved]=useState<string[]>([])
   const [selected, setSelected] = useState('')
   const [anatomySource,setAnatomySource]=useState<'hra'|'atlas'>(defaultAnatomySource)
   const [isolate,setIsolate]=useState(false),[labels,setLabels]=useState(true)
@@ -252,20 +256,27 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
       const reference = decodeAtlas(data,source)
       if (!reference.some(mesh => mesh.id === 'right-ventricle') || !reference.some(mesh => mesh.id === 'av-node')) throw new Error('Unexpected model')
       if (controller.signal.aborted) return
-      setAnatomySource(source)
+      resetTools();setView('surface');setAnatomySource(source)
       setMeshes(reference)
       setFull(true)
       setSelected('')
       setCamera(home)
       setCutAxis('none')
     } catch {
-      if (!controller.signal.aborted) {setFailed(true);setFull(false);setSelected("");setIsolate(false);setCutAxis("none");setMeshes(localMeshes())}
+      if (!controller.signal.aborted) {resetTools();setView("surface");setFailed(true);setFull(false);setSelected("");setIsolate(false);setCutAxis("none");setMeshes(localMeshes())}
     } finally {
       if (!controller.signal.aborted) setLoading(false)
     }
   }
 
-  const referenceMeshes=useMemo(()=>meshes.filter(mesh=>mesh.id!=='accessory-pathway'||/wpw|preexcitation|pre-excitation/.test(finding)),[meshes,finding])
+  const sourceMeshes=useMemo(()=>meshes.filter(mesh=>mesh.id!=='accessory-pathway'||/wpw|preexcitation|pre-excitation/.test(finding)),[meshes,finding])
+  const referenceMeshes=useMemo(()=>sourceMeshes.filter(m=>inStudy(m.id,study)&&!removed.includes(m.id)),[sourceMeshes,study,removed])
+  const framing=useMemo(()=>{
+    if(isolate&&selected)return frameParts(referenceMeshes.filter(m=>m.id===selected),aspect)
+    if(study==='valves'||study==='vessels')return frameParts(referenceMeshes,aspect)
+    return {scale:anatomySource==='atlas'?1.04:Math.min(.94,aspect*.92)}
+  },[referenceMeshes,study,aspect,isolate,selected,anatomySource])
+  const camera=useMemo(()=>({...pose,...framing}),[pose,framing])
   const list = useMemo(() => [...new Set(referenceMeshes.filter(mesh => {
     if (view === 'surface') return !isConduction(mesh.id) && !isInternal(mesh.id)
     if (view === 'inside') return !isConduction(mesh.id)
@@ -300,18 +311,18 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
     function layer(mesh: Mesh): Layer | null {
       const { id, color } = mesh
       if(id==='accessory-pathway'&&!/wpw|preexcitation|pre-excitation/.test(String(tissue.current.finding)))return null
-      if(isolate&&selected&&id!==selected)return null
+      if(!inStudy(id,study)||removed.includes(id)||isolate&&selected&&id!==selected)return null
       if (view === 'surface' && (isInternal(id) || isConduction(id))) return null
       if (view === 'inside' && isConduction(id)) return null
-      if (view === 'inside' && isBody(id) && selected !== id) return {...activationLayer(id,color), opacity: contextOpacity}
+      if (view === 'inside' && study!=='section' && isBody(id) && selected !== id) return {...activationLayer(id,color), opacity: contextOpacity}
       if (view === 'conduction' && !isConduction(id)) return isInternal(id) ? null : {...activationLayer(id,color), opacity: contextOpacity}
       const electrical=activationLayer(id,color)
       if (view === 'conduction') return selected===id ? {...electrical, color:[.26,.87,1] as Vector,emission:.65} : electrical
-      if (selected === id) return { color: [0.96, 0.57, 0.32], emission: 0.12, contraction: electrical.contraction }
+      if (selected === id && !isolate) return { color: [0.96, 0.57, 0.32], emission: 0.12, contraction: electrical.contraction }
       return electrical
     }
     renderer.current.draw(camera, layer,clip)
-  }, [camera, aspect, viewport, gap, meshes, selected, view, finding, phase, progress, playing, activation, clip, isolate, contextOpacity])
+  }, [camera, aspect, viewport, gap, meshes, selected, view, finding, phase, progress, playing, activation, clip, isolate, contextOpacity, study, removed])
 
   const [orbit,setOrbit]=useState(false)
   const motion=useRef(0)
@@ -345,6 +356,48 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
       if(t<1)motion.current=requestAnimationFrame(move)
     }
     motion.current=requestAnimationFrame(move)
+  }
+  function resetTools(){
+    stopMotion()
+    setStep(-1)
+    setStudy('whole')
+    setSelected('')
+    setIsolate(false)
+    setRemoved([])
+    setCutAxis('none')
+    setCutInvert(false)
+    setCutPosition(50)
+  }
+  function sectionPose(axis:string,invert:boolean){
+    return {...home,yaw:axis==='0'?(invert?-1:1)*Math.PI/2:axis==='2'&&!invert?Math.PI:0,pitch:axis==='1'?(invert?1:-1)*Math.PI/2:0}
+  }
+  function explore(mode:Mode,next:StudyView='whole'){
+    resetTools()
+    setView(mode)
+    setStudy(next)
+    if(next==='section'){
+      setCutAxis('2')
+      setCutInvert(true)
+    }
+    orient({...home,pitch:next==='valves'?1.16:home.pitch,zoom:next==='section'&&anatomySource==='atlas'?1.27:1})
+  }
+  const tour=[
+    {mode:'surface',study:'whole',es:'Gira el corazón para ver sus caras anterior y posterior.',en:'Rotate the heart to see its front and back.'},
+    {mode:'surface',study:'vessels',es:'Sigue los vasos. Selecciona una rama y pulsa Aislar.',en:'Follow the vessels. Select a branch and choose Isolate.'},
+    {mode:'inside',study:'section',es:'Desplaza el plano para explorar las cavidades. Invierte el corte para ver la otra mitad.',en:'Slide through the chambers. Flip to see the other half.'},
+    {mode:'inside',study:'valves',es:'Selecciona la mitral o la tricúspide y gira la vista para comparar sus formas.',en:'Select the mitral or tricuspid valve and rotate to compare their shapes.'},
+    {mode:'conduction',study:'whole',es:'Explora las vías esquemáticas. Si el ECG tiene marcas, elige una fase para verla en el modelo.',en:'Explore the schematic pathways. Choose a phase if ECG markers are available.'}
+  ] as const
+  const stops=tour.filter(t=>sourceMeshes.some(m=>inStudy(m.id,t.study)))
+  function visit(index:number){
+    const stop=stops[index]
+    if(!stop){explore('surface');return}
+    explore(stop.mode,stop.study)
+    setStep(index)
+    if(window.matchMedia('(max-width:700px)').matches){
+      const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      frame.current?.scrollIntoView({block:'start',behavior:reduce?'instant':'smooth'})
+    }
   }
   function rotate(yaw: number, pitch: number) {
     setCamera(current => ({
@@ -383,8 +436,36 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
       {view!=='axis' && interactive && <button type="button" aria-pressed={labels} onClick={()=>setLabels(v=>!v)}>{es?'Etiquetas':'Labels'}</button>}
     </div>
     <div className="heart3d-tabs" role="group" aria-label={copy.layer}>
-      {views.map((mode, index) => <button key={mode} type="button" aria-pressed={view === mode} onClick={() => { stopMotion(); setView(mode); setSelected(''); setIsolate(false) }}>{copy.modes[index]}</button>)}
+      {views.map((mode, index) => <button key={mode} type="button" aria-pressed={view === mode&&study==='whole'} onClick={()=>explore(mode)}>{copy.modes[index]}</button>)}
+      {interactive&&<>
+        {sourceMeshes.some(m=>inStudy(m.id,'vessels'))&&<button type="button" aria-pressed={study==='vessels'} onClick={()=>explore('surface','vessels')}>{es?'Coronarias':'Coronaries'}</button>}
+        {sourceMeshes.some(m=>inStudy(m.id,'valves'))&&<button type="button" aria-pressed={study==='valves'} onClick={()=>explore('inside','valves')}>{es?'Válvulas':'Valves'}</button>}
+        <button type="button" aria-pressed={study==='section'} onClick={()=>explore('inside','section')}>{es?'Corte':'Section'}</button>
+        <button type="button" aria-pressed={step>=0} onClick={()=>visit(step<0?0:-1)}>{step<0?(es?'Recorrido':'Tour'):(es?'Salir':'Exit')}</button>
+      </>}
     </div>
+    {interactive&&view!=='axis'&&<div className="dissect-tools">
+      {stops[step]&&<div className="tour-steps" aria-live="polite">
+        <b>{step+1} / {stops.length}</b>
+        <button type="button" disabled={!step} onClick={()=>visit(step-1)}>{es?'Anterior':'Back'}</button>
+        <button type="button" onClick={()=>visit(step+1)}>{step+1===stops.length?(es?'Finalizar':'Finish'):(es?'Siguiente':'Next')}</button>
+        <span>{stops[step][language]}</span>
+      </div>}
+      {study==='section'?<>
+        <select aria-label={es?'Orientar corte':'Orient section'} value={cutAxis} onChange={e=>{
+          const axis=e.target.value as '0'|'1'|'2'
+          setCutAxis(axis);setCutPosition(50);setCutInvert(true)
+          orient(sectionPose(axis,true))
+        }}>
+          <option value="2">{es?'Frontal':'Frontal'}</option><option value="0">{es?'Sagital':'Sagittal'}</option><option value="1">{es?'Transversal':'Transverse'}</option>
+        </select>
+        <input type="range" aria-label={es?'Profundidad':'Depth'} min="3" max="97" value={cutPosition} onChange={e=>setCutPosition(+e.target.value)}/>
+        <button type="button" onClick={()=>{setCutInvert(!cutInvert);orient(sectionPose(cutAxis,!cutInvert))}}>{es?'Invertir':'Flip'}</button>
+        <small>{es?'Bordes abiertos. Desliza para recorrer el corte.':'Open edges. Slide to explore the section.'}</small>
+      </>:step<0&&<span>{study==='valves'?(es?'Válvulas y músculos papilares':'Valves and papillary muscles'):study==='vessels'?(es?'Arterias coronarias y drenaje venoso':'Coronary arteries and venous drainage'):copy.hint}</span>}
+      {removed.length>0&&<button type="button" onClick={()=>setRemoved(items=>items.slice(0,-1))}>{es?'Deshacer':'Undo'} ({removed.length})</button>}
+      {(removed.length>0||selected||study!=='whole')&&<button type="button" onClick={()=>explore('surface')}>{es?'Restaurar':'Restore'}</button>}
+    </div>}
     {view !== 'axis' && <label className="heart3d-picker">{language==='es'?'Atlas anatómico':'Anatomical atlas'}
       <select value={anatomySource} disabled={loading} onChange={e=>{void loadAtlas(e.target.value as 'hra'|'atlas')}}><option value="atlas">{language==='es'?'Heart Atlas · coronarias y vasos':'Heart Atlas · coronaries and vessels'}</option><option value="hra">{language==='es'?'HRA · miocardio, tabique y válvulas':'HRA · myocardium, septum and valves'}</option></select>
     </label>}
@@ -407,7 +488,7 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
           if(tap.current && drag.current?.pointer===event.pointerId){
             const rect=event.currentTarget.getBoundingClientRect()
             const id=renderer.current?.pick((event.clientX-rect.left)/rect.width,(event.clientY-rect.top)/rect.height,list)
-            if(id)setSelected(id)
+            if(id)setSelected(id===selected&&!isolate?'':id)
           }
           tap.current=null;drag.current = null
         }}
@@ -446,6 +527,7 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
     </div>}
     {selected && view!=='axis' && <div className="atlas-selected">
         <strong>{labelFor(selected)}</strong>
+        {list.length>1&&<button type='button' onClick={()=>{setRemoved([...removed,selected]);setSelected('');setIsolate(false)}}>{es?'Ocultar':'Hide'}</button>}
         <button type="button" aria-pressed={isolate} onClick={()=>setIsolate(v=>!v)}>{isolate?(es?'Ver conjunto':'Show all'):(es?'Aislar':'Isolate')}</button>
         <button type="button" aria-label={es?'Quitar selección':'Clear selection'} onClick={()=>{setSelected('');setIsolate(false)}}>×</button>
     </div>}
@@ -466,7 +548,7 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
     {view !== 'axis' && interactive && <details className="heart3d-more"><summary>{language==='es'?'Estructuras, etiquetas y cortes':'Structures, labels and sections'}</summary>
       <p className="heart3d-hint">{copy.hint} {labels&&(language==='es'?'Pulsa un nombre sobre el modelo para seleccionar esa estructura. D e I señalan la derecha e izquierda anatómicas; el ápex marca la punta ventricular.':'Tap a name on the model to select that structure. R and L show anatomical right and left; the apex marks the ventricular tip.')}</p>
       <label className="heart3d-picker">{copy.structure}
-        <select value={selected} onChange={event => setSelected(event.target.value)}>
+        <select value={selected} onChange={event => {setSelected(event.target.value);if(!event.target.value)setIsolate(false)}}>
           <option value="">{copy.all}</option>
           {list.map(id => <option key={id} value={id}>{labelFor(id)}</option>)}
         </select>
@@ -476,10 +558,10 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
        <label><input type="checkbox" checked={labels} onChange={e=>setLabels(e.target.checked)}/>{language==='es'?'Referencias anatómicas visibles':'Visible anatomical references'}</label>
        <label>{language==='es'?'Opacidad del contexto':'Context opacity'} <input type="range" min=".10" max=".85" step=".02" value={contextOpacity} onChange={e=>setContextOpacity(Number(e.target.value))}/></label>
       </div>
-      <fieldset className="heart3d-section"><legend>{language==='es'?'Corte anatómico':'Anatomical section'}</legend>
+      {study!=='section'&&<fieldset className="heart3d-section"><legend>{language==='es'?'Corte anatómico':'Anatomical section'}</legend>
        <label>{language==='es'?'Plano':'Plane'} <select value={cutAxis} onChange={e=>setCutAxis(e.target.value as typeof cutAxis)}><option value="none">{language==='es'?'Sin corte':'No section'}</option><option value="2">{language==='es'?'Frontal':'Frontal'}</option><option value="0">{language==='es'?'Sagital':'Sagittal'}</option><option value="1">{language==='es'?'Transversal':'Transverse'}</option></select></label>
        {cutAxis!=='none'&&<><label>{language==='es'?'Posición del corte':'Section position'} <input type="range" min="0" max="100" step="1" value={cutPosition} onChange={e=>setCutPosition(Number(e.target.value))}/></label><label><input type="checkbox" checked={cutInvert} onChange={e=>setCutInvert(e.target.checked)}/>{language==='es'?'Invertir lado visible':'Reverse visible side'}</label><p>{language==='es'?'El plano corta la geometría real del atlas. Los bordes quedan abiertos; no se inventa tejido para cerrar el corte.':'The plane clips the atlas geometry. Edges remain open; no tissue is invented to close the section.'}</p></>}
-      </fieldset>
+      </fieldset>}
       <p className="heart3d-detail">{anatomySource==='hra'?(language==='es'?'HRA: tabique interventricular con malla propia, paredes ventriculares, cavidades, válvulas y papilares. Los vasos y coronarias se exploran en el otro atlas.':'HRA: separate interventricular septum mesh, ventricular walls, chambers, valves and papillary muscles. Explore vessels and coronaries in the other atlas.'):(language==='es'?'Heart Atlas: cavidades, vasos, coronarias y válvulas. Las superficies ventriculares representan las cavidades; los tabiques no tienen malla propia.':'Heart Atlas: chambers, vessels, coronaries and valves. Ventricular surfaces represent cavities; septa have no separate mesh.')}</p>
     </details>}
     {view !== 'axis' && !graphics && <p>{copy.noGraphics}</p>}
