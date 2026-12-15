@@ -23,7 +23,7 @@ function finite(value:number|null|undefined,digits=1){return value!==null&&value
 function confidenceText(confidence:Confidence,language:Language){const l=labels[language];const level=confidence.level==='not-evaluable'?l.notEvaluable:l[confidence.level];return `${level} · ${confidence.calibrated&&confidence.probability!==undefined&&Number.isFinite(confidence.probability)&&confidence.probability>=0&&confidence.probability<=1?`${Math.round(confidence.probability*100)}%` : confidence.calibrated?(language==='es'?'calibrada':'calibrated'):l.notCalibrated}`;}
 const measurementName=(key:MeasurementDetail['key'],l:typeof labels[Language])=>({rateBpm:l.rate,prMs:l.pr,qrsMs:l.qrs,qtMs:l.qt,axisDeg:l.axis})[key];
 
-export type ReportOptions={detailed?:boolean;includeFreeText?:boolean;includeExternalEvidence?:boolean};
+export type ReportOptions={academyPrediction?:string;detailed?:boolean;includeFreeText?:boolean;includeExternalEvidence?:boolean};
 export function buildReport(item:ViewerCase,analysis:CaseAnalysis,language:Language,options:ReportOptions={}):jsPDF {
  if(!options.detailed)return buildCompactReport(item,analysis,language,options);
  const l=labels[language],doc=new jsPDF({unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true});
@@ -61,6 +61,11 @@ export function buildReport(item:ViewerCase,analysis:CaseAnalysis,language:Langu
  paragraph(l.title,{size:19,bold:true,gap:3});
  paragraph(l.education,{size:9,bold:true,color:[145,43,31]});
  paragraph(l.practice,{size:8.5});
+ if(options.academyPrediction){
+  heading(language==='es'?'CardioEKG · clasificación docente':'CardioEKG · teaching classifier')
+  paragraph(options.academyPrediction,{bold:true})
+  paragraph(language==='es'?'Modelo limitado a diez categorías de Academia. No descarta enfermedad ni establece antigüedad. A continuación se muestra la lectura independiente por criterios.':'Ten Academy categories only. Cannot exclude disease or establish acuity. Independent rule-based reading follows.')
+ }
  paragraph(`${l.version}: ${analysis.algorithmVersion} · ${language==='es'?'Esquema':'Schema'} ${analysis.schemaVersion}`,{size:8});
  const context=(item as ViewerCase&{clinicalContext?:ClinicalContext}).clinicalContext;
  if(context&&Object.values(context).some(value=>Array.isArray(value)?value.length:typeof value==='string'?value.trim():value!==undefined)) {

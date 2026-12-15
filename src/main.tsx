@@ -1,3 +1,5 @@
+import {AcademyReading,useAcademyModel} from './study/AcademyReading'
+import {names as academyNames} from './study/academyModel'
 import {AtlasChoice} from './anatomy/AtlasChoice'
 import {LiveReferences} from './integrations/LiveReferences'
 import {blindCase,compareLabels} from './study/independent'
@@ -212,6 +214,8 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
   const [quizRevealed, setQuizRevealed] = useState(false)
   useEffect(() => { setQuizRevealed(false) }, [item.id, quizMode])
   const [attempt,setAttempt]=useState("")
+  const isAcademy=!!studyMeta?.id.startsWith('academy-')&&item.id===studyMeta.id&&item.origin==='clinical'
+  const ranking=useAcademyModel(item,isAcademy)
   const maskQuiz = !!quizMode && !quizRevealed
   const [context,setContext]=useState<ClinicalContext>(snapshot?.context??item.clinicalContext??{})
   const [axisConfirmed,setAxisConfirmed]=useState(item.captureProvenance?.userConfirmedComparable??false)
@@ -232,7 +236,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
   const [detailedReport,setDetailedReport]=useState(false);
   useEffect(()=>setIncludeReportNote(false),[context.freeText]);
   const [reportBusy,setReportBusy]=useState(false),[reportError,setReportError]=useState('')
-  async function download(){if(reportBusy||pythonState.status!=='ready')return;setReportBusy(true);setReportError('');try{const module=await import('./report/report');const safeAnalysisItem=localMode?{...analysisItem,clinicalContext:sanitizeContextForExternal(analysisItem.clinicalContext,language)}:analysisItem;await module.downloadReport({...safeAnalysisItem,measurements:resolved,externalEvidence:undefined},analysis,language,{detailed:detailedReport,includeFreeText:includeReportNote,includeExternalEvidence:false});setIncludeReportNote(false);}catch{setReportError(language==='es'?'No se pudo generar el informe en este dispositivo. Conserva el caso y vuelve a intentar.':'Could not generate the report on this device. Keep the case and retry.');}finally{setReportBusy(false);}}
+  async function download(){if(reportBusy||pythonState.status!=='ready')return;setReportBusy(true);setReportError('');try{const module=await import('./report/report');const safeAnalysisItem=localMode?{...analysisItem,clinicalContext:sanitizeContextForExternal(analysisItem.clinicalContext,language)}:analysisItem;await module.downloadReport({...safeAnalysisItem,measurements:resolved,externalEvidence:undefined},analysis,language,{detailed:detailedReport,includeFreeText:includeReportNote,includeExternalEvidence:false,academyPrediction:isAcademy&&ranking?.length?academyNames[ranking[0]][es?0:1]:undefined});setIncludeReportNote(false);}catch{setReportError(language==='es'?'No se pudo generar el informe en este dispositivo. Conserva el caso y vuelve a intentar.':'Could not generate the report on this device. Keep the case and retry.');}finally{setReportBusy(false);}}
   function serializeTrace(t: ViewerCase['rhythmTrace'] | undefined){
     if(!t||!t.mv?.length||!(t.seconds>0))return null;
     return {
@@ -303,7 +307,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
   const ready=pythonState.status==='ready'
   const reading=ready?analysis.systematic:undefined
   const consistency=checkRate(analysis.leads,resolved.rateBpm,item.synchronized&&!item.rhythmTrace)
-  const match=studyMeta?compareLabels(analysis.presumptive?.resolution!=='insufficient-to-differentiate'&&analysis.presumptive?.primary?.status==='met'?analysis.presumptive.primary.name[language]:undefined,studyMeta.title[language]):'unknown'
+  const match=isAcademy?(ranking?.length&&studyMeta?.referenceCode?(ranking[0]===studyMeta.referenceCode?'same':'different'):'unknown'):studyMeta?compareLabels(analysis.presumptive?.resolution!=='insufficient-to-differentiate'&&analysis.presumptive?.primary?.status==='met'?analysis.presumptive.primary.name[language]:undefined,studyMeta.title[language]):'unknown'
   const evaluated=analysis.leads.filter(l=>l.status==='evaluated')
   const unavailable=leads.filter(l=>!evaluated.some(x=>x.lead===l))
   const critical=reading?.sections.flatMap(s=>s.statements).filter(s=>s.urgent)??[]
@@ -405,23 +409,23 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
     {!ready && <PythonStatus state={pythonState} language={language} compact/>}
 
     <nav hidden={maskQuiz} style={maskQuiz?{display:"none"}:undefined} className="viewer-tabs" ref={tabsRef} role="tablist" aria-label={language === 'es' ? 'Secciones del visor ECG' : 'ECG viewer sections'}>
-      <button type="button" role="tab" aria-selected={activeTab === 'summary'} onClick={() => setActiveTab('summary')}>
+      <button type="button" role="tab" aria-selected={activeTab === 'summary'} onClick={() => setActiveTab('summary')}><Icon name="wave"/>
         <span>{language === 'es' ? 'Trazado' : 'ECG'}</span>
       </button>
-      <button type="button" role="tab" aria-selected={activeTab === 'diagnosis'} onClick={() => setActiveTab('diagnosis')}>
+      <button type="button" role="tab" aria-selected={activeTab === 'diagnosis'} onClick={() => setActiveTab('diagnosis')}><Icon name="target"/>
         <span>{language === 'es' ? 'Lectura' : 'Reading'}</span>
 
       </button>
-      <button type="button" role="tab" aria-selected={activeTab === 'context'} onClick={() => setActiveTab('context')}>
+      <button type="button" role="tab" aria-selected={activeTab === 'context'} onClick={() => setActiveTab('context')}><Icon name="history"/>
         <span>{language === 'es' ? 'Historia' : 'History'}</span>
 
       </button>
-      <button type="button" role="tab" aria-selected={activeTab==='model'} onClick={()=>setActiveTab('model')}>{es?'Corazón 3D':'3D Heart'}</button>
-      <button type="button" role="tab" aria-selected={activeTab === 'evidence'} onClick={() => setActiveTab('evidence')}>
+      <button type="button" role="tab" aria-selected={activeTab==='model'} onClick={()=>setActiveTab('model')}><Icon name="layers"/>{es?'Corazón 3D':'3D Heart'}</button>
+      <button type="button" role="tab" aria-selected={activeTab === 'evidence'} onClick={() => setActiveTab('evidence')}><Icon name="external"/>
         <span>OpenEvidence</span>
 
       </button>
-      <button type="button" role="tab" aria-selected={activeTab === 'report'} onClick={() => setActiveTab('report')}>
+      <button type="button" role="tab" aria-selected={activeTab === 'report'} onClick={() => setActiveTab('report')}><Icon name="report"/>
         <span>{language === 'es' ? 'Informe' : 'Report'}</span>
       </button>
     </nav>
@@ -524,6 +528,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
           )}
         </section>
 
+        {!maskQuiz&&ready&&isAcademy&&<AcademyReading ranking={ranking} es={es} rule={analysis.presumptive?.primary?.id}/>}
         {!maskQuiz && ready && <section className="reading" aria-label={es?'Lectura orientativa':'Preliminary reading'}>
           <header><strong>{es?'Lectura orientativa':'Preliminary reading'}</strong>
             <span>{evaluated.length}/12 {es?'derivaciones evaluadas':'leads evaluated'}</span>
@@ -542,19 +547,20 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
           {!!(analysis.warnings.length+analysis.limitations.length)&&<details><summary>{es?'Advertencias y límites del registro':'Warnings and limitations'}</summary>{[...analysis.warnings,...analysis.limitations].map((x,i)=><p key={i}><Terms>{x[language]}</Terms></p>)}</details>}
         </section>}
     {!maskQuiz && ready && (studyMeta||item.educationalReference) && <section className="card teaching-result">
-      <h2>{es?'Lectura de CardioEKG':'CardioEKG reading'}</h2>
+      <h2>{isAcademy?(es?'Lectura por criterios':'Rule-based reading'):(es?'Lectura de CardioEKG':'CardioEKG reading')}</h2>
       <p><Terms>{analysis.presumptive?.summary[language]??conclusionText}</Terms></p>
-      <details className="teaching-reference"><summary>{es?'Revelar diagnóstico de referencia':'Reveal reference diagnosis'}</summary>
-      {studyMeta&&<p>{match==='same'?(es?'Coincide el nombre del diagnóstico principal. Comprueba también los demás hallazgos.':'The primary label matches. Check additional findings.'):match==='different'?(es?'Las etiquetas difieren. Revisa el trazado y contrasta los criterios antes de concluir.':'Labels differ. Review the tracing and compare criteria.'):es?'Sin diagnóstico principal comparable.':'No comparable primary diagnosis.'}</p>}
+      {(!isAcademy||ranking!==undefined)&&<details className="teaching-reference"><summary>{es?'Revelar diagnóstico de referencia':'Reveal reference diagnosis'}</summary>
+      {studyMeta&&<p>{match==='same'?(es?'Coincide la categoría principal. Comprueba también los demás hallazgos.':'The primary label matches. Check additional findings.'):match==='different'?(es?'La predicción y la referencia difieren. Revisa el trazado y contrasta los criterios antes de concluir.':'Labels differ. Review the tracing and compare criteria.'):es?'Sin diagnóstico principal comparable.':'No comparable primary diagnosis.'}</p>}
     {studyMeta && (!quizMode || quizRevealed) && <section className="card educational-reference">
       {attempt && <p><strong>{language==="es"?"Mi lectura":"My interpretation"}</strong> · {attempt}</p>}<h2>{studyMeta.source.toUpperCase()} · {studyMeta.recordId}</h2>
-      <p><strong><Terms>{studyMeta.title[language]}</Terms></strong></p>
+      {isAcademy&&ranking?.length?<p>{es?'Predicción docente':'Teaching prediction'} · {academyNames[ranking[0]][es?0:1]} ({ranking[0]})</p>:null}
+      <p><strong>{es?'Referencia':'Reference'} · <Terms>{studyMeta.title[language]}</Terms> {studyMeta.referenceCode}</strong></p>
       <p><Terms>{studyMeta.summary[language]}</Terms></p>
       {studyMeta.teachingPoints[language]?.length > 0 && <ul>{studyMeta.teachingPoints[language].map((pt, i) => <li key={i}><Terms>{pt}</Terms></li>)}</ul>}
       <a href={studyMeta.sourceUrl} target="_blank" rel="noreferrer">{studyMeta.attribution[language]}</a>
     </section>}
     {item.educationalReference && !maskQuiz && <section className="card educational-reference"><h2>{language === 'es' ? 'Referencia docente de Wave-Maven' : 'Wave-Maven teaching reference'} · {item.educationalReference.caseId}</h2><p><strong><Terms>{item.educationalReference.diagnosis[language]}</Terms></strong></p><p>{language === 'es' ? 'Diagnóstico publicado por la fuente. Se muestra separado de las medidas y de la impresión calculadas por CardioEKG.' : 'Diagnosis published by the source. Displayed separately from CardioEKG measurements and computed impression.'}</p><a href={item.educationalReference.sourceUrl} target="_blank" rel="noreferrer">{item.educationalReference.attribution}</a></section>}
-    </details></section>}
+    </details>}</section>}
         {!maskQuiz && <details className="reading-extra"><summary>{es?'Fórmulas y comprobación de medidas':'Formulas and measurement checks'}</summary>
         {!maskQuiz && pythonState.result && <aside className="card math24">
           <CrossCheck item={item} data={resolved} es={language==='es'}/>
@@ -575,6 +581,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
           <p className="card tab-pending" role="status">{language === 'es' ? 'El motor está calculando las medidas. El análisis diferencial y las escalas aparecerán al completarse.' : 'The engine is calculating measurements. Differential analysis and scales will appear when complete.'}</p>
         ) : (
           <div className="viewer-diagnosis-stack">
+          {isAcademy&&<AcademyReading ranking={ranking} es={es} rule={analysis.presumptive?.primary?.id}/>}
           <details className="signal-review"><summary>{es?'Cómo verificar la lectura':'How to check this reading'} · {evaluated.length}/12</summary>
           <p>{es?'La confianza clínica no está calibrada. Verifica las derivaciones indicadas y corrige los límites con el compás si no coinciden con el original.':'Clinical confidence is uncalibrated. Check the indicated leads and adjust boundaries with calipers against the original.'}</p>
           <p>{consistency?(es?'FC en '+consistency.count+' derivaciones simultáneas. Diferencia máxima de ':'HR across '+consistency.count+' simultaneous leads. Maximum difference of ')+consistency.spread.toFixed(1)+(es?' lpm. ':' bpm. ')+(consistency.consistent?(es?'Frecuencia reproducible.':'Rate is repeatable.'):(es?'Revisa la detección de cada QRS.':'Check QRS detection.')):(es?'No hay suficientes complejos simultáneos comparables para comprobar la frecuencia entre derivaciones.':'Insufficient comparable simultaneous complexes for rate verification.')}</p>
@@ -860,15 +867,15 @@ function App() {
     <header className="topbar app-bar">
       <button className="brand" onClick={() => navigate('home')}><BrandLogo/></button>
       <nav className="header-nav" aria-label={copy.navigation}>
-        <button type="button" aria-current={page === 'home' ? 'page' : undefined} onClick={() => navigate('home')}>{language === 'es' ? 'Inicio' : 'Home'}</button>
-        <button type="button" aria-current={page === 'capture' || page === 'intake' ? 'page' : undefined} onClick={() => openExpressCapture()}>{ui[language].start}{intake && page !== 'capture' && <span className="nav-dot" aria-hidden="true"/>}</button>
-        <button type="button" aria-current={page === 'library' ? 'page' : undefined} onClick={() => navigate('library')}>{ui[language].examples}</button>
-        {item && <button type="button" aria-current={page === 'viewer' ? 'page' : undefined} onClick={() => navigate('viewer')}>{language === 'es' ? 'Visor' : 'Viewer'}{page !== 'viewer' && <span className="nav-dot" aria-hidden="true"/>}</button>}
-        <button type="button" aria-current={page === 'sources' ? 'page' : undefined} onClick={() => navigate('sources')}>{language === 'es' ? 'Guías' : 'Guides'}</button>
+        <button type="button" aria-current={page === 'home' ? 'page' : undefined} onClick={() => navigate('home')}><Icon name="home"/>{language === 'es' ? 'Inicio' : 'Home'}</button>
+        <button type="button" aria-current={page === 'capture' || page === 'intake' ? 'page' : undefined} onClick={() => openExpressCapture()}><Icon name="pulse"/>{ui[language].start}{intake && page !== 'capture' && <span className="nav-dot" aria-hidden="true"/>}</button>
+        <button type="button" aria-current={page === 'library' ? 'page' : undefined} onClick={() => navigate('library')}><Icon name="grid"/>{ui[language].examples}</button>
+        {item && <button type="button" aria-current={page === 'viewer' ? 'page' : undefined} onClick={() => navigate('viewer')}><Icon name="wave"/>{language === 'es' ? 'Visor' : 'Viewer'}{page !== 'viewer' && <span className="nav-dot" aria-hidden="true"/>}</button>}
+        <button type="button" aria-current={page === 'sources' ? 'page' : undefined} onClick={() => navigate('sources')}><Icon name="book"/>{language === 'es' ? 'Guías' : 'Guides'}</button>
       </nav>
       <button type="button" className="preferences-button" aria-haspopup="dialog" onClick={()=>settings.current?.showModal()}>
         <Icon name={localMode?'lock':'external'}/>{localMode?'Local':language==='es'?'Externo':'External'}
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M3 6h5m4 0h9M3 18h10m4 0h4M3 12h12m4 0h2"/><circle cx="10" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></svg>
+        <Icon name="settings"/>
         <span className="sr-only">{language==='es'?'Ajustes':'Settings'}</span>
       </button>
     </header>
@@ -937,7 +944,7 @@ function App() {
     <footer className="site-footer"><BrandLogo/><small>v{appVersion}</small><button type="button" onClick={() => navigate('sources')}>{copy.sources}</button></footer>
     <nav className="mobile-bottom-nav" aria-label={copy.navigation}>
       <button type="button" aria-current={page === 'home' ? 'page' : undefined} onClick={() => navigate('home')}>
-        <Icon name="wave"/><span>{language === 'es' ? 'Inicio' : 'Home'}</span>
+        <Icon name="home"/><span>{language === 'es' ? 'Inicio' : 'Home'}</span>
       </button>
       <button type="button" aria-current={page === 'capture' || page === 'intake' ? 'page' : undefined} onClick={() => openExpressCapture()}>
         <Icon name="pulse"/><span>{language === 'es' ? 'Analizar' : 'Analyze'}</span>

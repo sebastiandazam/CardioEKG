@@ -25,6 +25,6 @@ export function academyEntries(rows:Row[]):StudyManifestEntry[]{
   clinicalVignette:{es:'Registro '+recordId+' · 12 derivaciones · 10 s · 100 Hz',en:'Record '+recordId+' · 12 leads · 10 s · 100 Hz'},
   clinicalContext:{ageYears:age<90?age:undefined,sexAtBirth:sex},
   teachingPoints:guided?{es:[task,other?'Busca evidencia independiente de los otros códigos · '+other:'¿Qué hallazgo te haría cambiar de hipótesis?','Compara con CardioEKG. Verifica las diferencias en el trazado y revisa la calidad antes de concluir.'],en:[exercise,other?'Find independent evidence for the other codes · '+other:'What would change your hypothesis?','Compare with CardioEKG. Check differences on the tracing and assess quality.']}:{es:[],en:[]},
-  expectedPattern:'indeterminate',searchKeywords:label,sampleRate:100,guided}
+  referenceCode:code,expectedPattern:'indeterminate',searchKeywords:label,sampleRate:100,guided}
  })
 }

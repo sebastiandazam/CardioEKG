@@ -1,6 +1,10 @@
 import type { SVGProps } from 'react'
 
 const shapes = {
+  home: <path d="M3 10 12 3l9 7v10H15v-7H9v7H3Z"/>,
+  settings: <><path d="M3 6h5m4 0h9M3 18h10m4 0h4M3 12h12m4 0h2"/><circle cx="10" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></>,
+  history: <><rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M9 11h6m-6 4h4"/></>,
+  report: <path d="M5 3h9l5 5v13H5ZM14 3v6h5M9 13h6m-6 4h4"/>,
   pulse: <path d="M2 12h4l3-7 4 14 3-8 2 1h4" />,
   grid: <><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></>,
   book: <><path d="M12 6C8 3 5 3 3 4v15c3-1 6-.5 9 1.5 3-2 6-2.5 9-1.5V4c-2-1-5-1-9 2Z"/><path d="M12 6v14"/></>,
@@ -29,7 +33,7 @@ const shapes = {
 }
 export type IconName = keyof typeof shapes
 export function Icon({ name, ...props }: SVGProps<SVGSVGElement> & { name: IconName }) {
-  return <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>{shapes[name]}</svg>
+  return <svg data-icon={name} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>{shapes[name]}</svg>
 }
 
 export function GitHubMark() {

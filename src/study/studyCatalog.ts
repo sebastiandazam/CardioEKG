@@ -23,6 +23,7 @@ export interface StudyManifestEntry {
   searchKeywords: string;
   sampleRate: number;
   guided?: boolean;
+  referenceCode?:string;
   sha256Dat?: string;
 }
 

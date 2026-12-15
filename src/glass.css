@@ -1,52 +1,60 @@
 /* CSS glass surface study: github.com/hilsetapp/liquid-glass-studio */
-:root{--accent:#21558b;--reading-accent:#194d83;--glass:#ffffffd9;--blue:#1d456e;--glass-edge:#b8cde1;--shine:inset 0 1px 1px #fffe,inset 0 -2px 4px #4177aa0c,0 2px 5px #1938540c}
-body #root .app-bar.topbar{background:#f9fcffe8;border-color:#d6e1ed;backdrop-filter:blur(16px)}
+:root{
+ --wine:#3a1426;--berry:#ac103b;--coral:#e33c23;--apricot:#f66b24;
+ --ink:#301e28;--muted:#685860;--line:#e9dce0;--paper:#faf7f6;
+ --accent:var(--berry);--reading-accent:var(--berry);--glass:#fffdfdde;--control-ink:#621d36;--glass-edge:#e2cbd1;
+ --shine:inset 0 1px 1px #fff,inset 0 -2px 5px #6b0e2408,0 2px 4px #52122f09;
+ --control-fill:linear-gradient(156deg,#fff,#fffaf9df 68%,#fbecee);
+ --control-active:linear-gradient(145deg,#be234e,var(--berry) 55%,#871033);
+ --control-depth:inset 0 1px 1px #ffffff65,inset 0 -2px 4px #4e072529,0 3px 8px #66152920
+}
+body #root .app-bar.topbar{background:#fffdfbea;border-color:var(--line);backdrop-filter:blur(16px)}
 body #root :is(.preferences-button,button.button:not(.button--danger-subtle),.capture-mode-tabs button,.heart3d:not([data-night=true]) :is(.heart3d-tabs,.atlas-actions,.heart3d-camera,.anatomy-phases) button,.viewer-tabs button,.express-bar button,.ecg-r-secondary,.ecg-r-quiet,.clinical-disclaimer-toggle,.analysis-subtabs button,.mobile-bottom-nav button,.reading button:not(.technical-term-trigger,.technical-term-close),.header-nav button,.lead-controls button):not(:disabled){
- color:var(--blue);background:linear-gradient(155deg,#fffffff2,#f2f8ffb8 65%,#ddeafaab);backdrop-filter:blur(14px) saturate(130%);border:1px solid var(--glass-edge);border-radius:12px;box-shadow:var(--shine);text-shadow:none;font-weight:620;line-height:1.3
+ color:var(--control-ink);background:var(--control-fill);backdrop-filter:blur(14px) saturate(130%);border:1px solid var(--glass-edge);border-radius:12px;box-shadow:var(--shine);text-shadow:none;font-weight:620;line-height:1.3
 }
 body #root :is(.header-nav,.mobile-bottom-nav) button:not([aria-current=page]){background:none;border-color:transparent;box-shadow:none}
 body #root :is(.app-bar .header-nav,.mobile-bottom-nav,.capture-mode-tabs,.viewer-tabs,.analysis-subtabs,.heart3d:not([data-night=true]),.academy-nav,.triage24,.plot-toolbar,.study-tabs,.lead-controls) button:is([aria-selected=true],[aria-pressed=true],[aria-current=page],.selected):not(:disabled),
 body #root main :is(button.button.button--primary,.ecg-r-primary,.ecg-r-upload.ecg-r-secondary):not(:disabled),body #root .preferences .button--primary:not(:disabled){
- color:white;border:1px solid #215488;background:linear-gradient(165deg,#3d78af,#215487 65%,#193f6a);box-shadow:inset 0 1px 1px #ffffff70,inset 0 -2px 4px #10284a29,0 3px 8px #214e8021
+ color:white;border:1px solid #931335;background:var(--control-active);box-shadow:var(--control-depth)
 }
-body #root main .button:disabled{color:#667988;background:#ecf1f5;border-color:#dce4ec;opacity:1}
-body #root main :is(.capture-mode-tabs,.viewer-tabs,.analysis-subtabs){padding:5px;gap:6px;border:1px solid #d5e2ee;border-radius:16px;background:#e7eff7}
+body #root main .button:disabled{color:#72636b;background:#f2eded;border-color:var(--line);opacity:1}
+body #root main :is(.capture-mode-tabs,.viewer-tabs,.analysis-subtabs){padding:5px;gap:6px;border:1px solid var(--line);border-radius:16px;background:#f5eeef}
 body #root main .capture-mode-tabs button{margin:0;padding:11px 14px;min-height:44px}
 body #root main .triage24{padding:16px}
 body #root main #alarm-heading{font-size:1.04rem;line-height:1.35;margin:0 0 8px}
 body #root main .triage24 .button{margin:4px 6px 0 0;min-width:50px;padding:10px 15px}
 body #root main .triage24 .button:first-of-type[aria-pressed=true]:not(:disabled){background:#a12e3e;border-color:#902636}
 body #root main .express-bar button{padding:12px 16px;min-height:46px}
-body #root main .express-toggle span{color:var(--blue)}
+body #root main .express-toggle span{color:var(--control-ink)}
 body #root main .clinical-disclaimer-toggle{padding:8px 12px}
-body #root main .card.measure strong small{font-size:.78rem;color:#4e6174;margin-left:3px}
+body #root main .card.measure strong small{font-size:.78rem;color:var(--muted);margin-left:3px}
 body #root main details.python-engine-note--compact{margin:5px 0 8px;background:white;border:1px solid var(--line);border-radius:11px}
 body #root main details.python-engine-note--compact>summary{padding:10px 14px;font-size:.89rem;min-height:40px}
 body #root main details.reading-extra{padding:0 14px 12px}
 body #root main details.reading-extra:not([open]){padding-bottom:0}
 body #root main details.reading-extra>summary{padding:13px 0}
-body #root main details.reading-extra>.math24{margin:0 0 10px;padding:14px;border-radius:11px;background:#f6f9fc}
+body #root main details.reading-extra>.math24{margin:0 0 10px;padding:14px;border-radius:11px;background:#fcf7f6}
 body #root main details.reading-extra>details.math24{padding:0 14px}
 body #root main details.math24 summary{padding:12px 0;background:none}
 body #root main .analysis-findings article{padding:16px;display:flex;flex-direction:column;align-items:start;gap:9px;background:#fff;border:1px solid var(--line);border-radius:13px}
 body #root main .analysis-findings article h3{font-size:1rem;line-height:1.37;margin:0;text-wrap:pretty}
 body #root main .analysis-findings article ul{margin:0;padding-left:18px}
 body #root main .analysis-findings .technical-term-trigger{display:inline;background:none;min-height:0;margin:0;padding:0;font:inherit;color:inherit;border:0;box-shadow:none;vertical-align:baseline}
-.signal-badge{display:inline-block;color:#174965;background:#ebf4fa;border-radius:8px;padding:6px 10px;font-size:.87rem;line-height:1.4}
+.signal-badge{display:inline-block;color:var(--wine);background:#f7eeef;border-radius:8px;padding:6px 10px;font-size:.87rem;line-height:1.4}
 #root .case-content .teaching-result,#root .case-content .live-papers,.atlas-choice,.atlas-scan{padding:clamp(14px,2vw,22px);margin-bottom:14px;border:1px solid var(--line);border-radius:15px;background:white;min-width:0}
 #root .teaching-result h2,#root .live-papers h2{margin:0 0 8px}
 #root .teaching-result summary,#root .signal-review summary,#root .rules-archive summary{padding:14px 16px}
 #root .teaching-result .educational-reference{padding:16px;margin:12px;background:var(--paper)}
 #root main .atlas-choice label{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-weight:650}
-#root main .atlas-choice select{flex:1 1 240px;min-width:0;max-width:100%;padding:10px 12px;background:#f5f9fc;color:var(--blue)}
-.atlas-choice small,.live-papers small{display:block;margin-top:6px;color:#516778;line-height:1.45}
+#root main .atlas-choice select{flex:1 1 240px;min-width:0;max-width:100%;padding:10px 12px;background:#fcf7f6;color:var(--control-ink)}
+.atlas-choice small,.live-papers small{display:block;margin-top:6px;color:var(--muted);line-height:1.45}
 .atlas-scan{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:space-between}
 .atlas-scan p{margin:0}
 .atlas-scan iframe{display:block;flex:1 0 100%;min-width:0;width:100%;height:clamp(330px,62dvh,720px);border:0;border-radius:14px}
 #root .model-room button{padding:9px 12px;min-height:42px;white-space:normal}
 #root .model-room .heart3d-angles button{padding:8px;font-size:.9rem}
 #root .model-room .heart3d-zoom button{min-width:44px}
-#root .model-room .heart3d:not([data-night=true]) .heart3d-picker{background:#f2f7fc;border-color:var(--line);color:var(--ink)}
+#root .model-room .heart3d:not([data-night=true]) .heart3d-picker{background:#fcf7f6;border-color:var(--line);color:var(--ink)}
 #root .model-room .heart3d-picker select{min-width:0;max-width:100%}
 .live-papers ol{padding-left:22px}
 .live-papers li{padding:10px 3px;border-top:1px solid var(--line);overflow-wrap:anywhere}
@@ -68,3 +76,25 @@ body #root main .analysis-findings .technical-term-trigger{display:inline;backgr
 #root .case-content .teaching-result>p{line-height:1.52}
 #root main .heart3d .heart3d-stage button{min-height:0;padding:3px 6px}
 #root main .heart3d .heart3d-stage .technical-term-trigger{padding:0}
+
+/* The navigational palette does not change lead identity, urgency or anatomical colours. */
+body #root main.content :is(input,select,textarea){accent-color:var(--berry)}
+body #root .landing-page .landing-hero{background:radial-gradient(ellipse at 90% 116%,#e24c2c 0%,transparent 56%),linear-gradient(115deg,#2d111f,#57142d 55%,#9e1939)}
+body #root .landing-page .landing-hero h1 em{color:#ffc1a7}
+body #root .landing-page .landing-hero .landing-start{color:var(--wine);box-shadow:var(--shine)}
+body #root .landing-page .landing-content p{color:#fff3ef}
+body #root .preferences-button svg:first-child,body #root .app-bar .header-nav button:not([aria-current=page]){color:var(--control-ink)}
+body #root .viewer-header-meta,body #root .measurements--strip .measure strong small{color:var(--muted)}
+body #root .ecg-dropzone:not(.is-drag-over){border-color:var(--glass-edge);background:var(--paper)}
+body #root :is(.header-nav,.viewer-tabs) button{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+body #root :is(button,a) svg[data-icon]{width:1.2em;height:1.2em;flex:none;stroke:currentColor;stroke-width:1.75}
+body #root .mobile-bottom-nav button svg[data-icon]{width:20px;height:20px}
+body #root button:focus-visible,body #root :is(summary,a,select,input):focus-visible{outline:3px solid #cc5b36;outline-offset:3px}
+body #root .academy-reading{padding:16px 18px;background:linear-gradient(112deg,#fff,#fff5ed);border:1px solid var(--glass-edge);border-left:4px solid var(--berry);border-radius:14px}
+#root main .academy-reading h2{margin:4px 0 6px;font-size:1.25rem}
+#root main .academy-reading p{font-size:.93rem;margin:5px 0;color:var(--muted)}
+#root main .academy-reading small{font-size:.83rem;font-weight:660;color:var(--berry)}
+#root main .academy-reading details{margin:10px 0 0}
+@media(max-width:1150px){body #root .app-bar .header-nav button{padding-inline:8px;gap:5px}}
+@media(max-width:1000px){body #root .app-bar .header-nav button svg[data-icon]{display:none}}
+@media(max-width:640px){body #root .viewer-tabs button svg[data-icon]{display:none}}
