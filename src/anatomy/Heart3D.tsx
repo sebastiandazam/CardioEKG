@@ -187,7 +187,7 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
   },[expanded])
   const copy = phrases[language]
   const labelFor = (id: string) => structures[id]?.[language === 'es' ? 0 : 1] ?? id.replace(/-/g, ' ')
-  const [view, setView] = useState<Mode>('conduction')
+  const [view, setView] = useState<Mode>('surface')
   const [camera, setCamera] = useState(home)
   const [selected, setSelected] = useState('')
   const [anatomySource,setAnatomySource]=useState<'hra'|'atlas'>(defaultAnatomySource)
@@ -386,7 +386,7 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
       {views.map((mode, index) => <button key={mode} type="button" aria-pressed={view === mode} onClick={() => { stopMotion(); setView(mode); setSelected(''); setIsolate(false) }}>{copy.modes[index]}</button>)}
     </div>
     {view !== 'axis' && <label className="heart3d-picker">{language==='es'?'Atlas anatómico':'Anatomical atlas'}
-      <select value={anatomySource} disabled={loading} onChange={e=>{void loadAtlas(e.target.value as 'hra'|'atlas')}}><option value="atlas">{language==='es'?'Heart Atlas · modelo principal':'Heart Atlas · main model'}</option><option value="hra">{language==='es'?'HRA · miocardio, tabique y válvulas':'HRA · myocardium, septum and valves'}</option></select>
+      <select value={anatomySource} disabled={loading} onChange={e=>{void loadAtlas(e.target.value as 'hra'|'atlas')}}><option value="atlas">{language==='es'?'Heart Atlas · coronarias y vasos':'Heart Atlas · coronaries and vessels'}</option><option value="hra">{language==='es'?'HRA · miocardio, tabique y válvulas':'HRA · myocardium, septum and valves'}</option></select>
     </label>}
     <div className="heart3d-stage" ref={frame}>
       <canvas

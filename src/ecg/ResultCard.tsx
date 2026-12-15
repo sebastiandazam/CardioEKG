@@ -1,6 +1,6 @@
 import type { PresumptiveSummary } from './knowledge';
 import type { Confidence } from './analysisTypes';
-import { ConfidenceBadge } from './AnalysisPanel';
+import type {checkRate} from './signalSupport';
 import { Terms } from '../terms/context';
 
 const level = {
@@ -15,7 +15,7 @@ const level = {
 export function ResultCard({
   result,
   conclusion,
-  confidence,
+  confidence,rateCheck,
   isPartial,
   ready,
   language,
@@ -25,6 +25,7 @@ export function ResultCard({
   result?: PresumptiveSummary;
   conclusion: string;
   confidence: Confidence;
+  rateCheck?:ReturnType<typeof checkRate>;
   isPartial?: boolean;
   ready: boolean;
   language: 'es' | 'en';
@@ -68,7 +69,9 @@ export function ResultCard({
         <span className={`result-level ${urgencyClass}`}>
           {urgency ? level[language][urgency] : (es ? 'LECTURA' : 'READING')}
         </span>
-        <ConfidenceBadge value={confidence} language={language} />
+        <span className="signal-badge" title={confidence.explanation[language]}>
+          {unresolved?(es?'Faltan datos para diferenciar':'More data needed'):p?.status==='met'?(es?'Criterios detectados':'Criteria detected'):(es?'Requiere revisión':'Review needed')}
+        </span>
         {isPartial && (
           <span className="review-partial">
             {es ? 'Lectura parcial' : 'Partial reading'}
@@ -76,6 +79,7 @@ export function ResultCard({
         )}
       </div>
 
+      <p className="verification-note">{rateCheck&&(rateCheck.consistent?(es?'FC concordante en '+rateCheck.count+' derivaciones. ':'HR agrees across '+rateCheck.count+' leads. '):(es?'La frecuencia difiere entre derivaciones. Revisa los QRS. ':'Rate differs across leads. Check QRS detection. '))}{es?'Probabilidad diagnóstica sin calibración clínica.':'Diagnostic probability is not clinically calibrated.'}</p>
       <h2 className="result-title">
         {unresolved ? (es ? 'Varias hipótesis requieren revisión' : 'Several hypotheses require review') : p ? <>{es?'Hipótesis por verificar · ':'Hypothesis to check · '}<Terms>{p.name[language]}</Terms></> : (es ? 'Conclusión de la lectura' : 'Reading conclusion')}
       </h2>

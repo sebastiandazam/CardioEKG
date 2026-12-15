@@ -48,6 +48,7 @@ export const sources: Source[] = [
   { id: 'heartdeform', name: 'Kong y Shadden · Malla cardíaca de referencia', url: 'https://pubmed.ncbi.nlm.nih.gov/36327186/', kind: 'Datos' },
   { id: 'heart-atlas', name: 'Heart Atlas · Anatomía 3D', url: 'https://w3lld1.github.io/heart-atlas/en/anatomy/', kind: 'Datos' },
   { id: 'shadergradient', name: 'ShaderGradient', url: 'https://github.com/ruucm/shadergradient', kind: 'Diseño' },
+  { id:'glass-studio', name:'Liquid Glass Studio · CSS',url:'https://github.com/hilsetapp/liquid-glass-studio',kind:'Diseño' },
   { id: 'liquid-glass', name: 'Liquid Glass JS', url: 'https://github.com/dashersw/liquid-glass-js', kind: 'Diseño' },
   { id: 'openevidence', name: 'OpenEvidence', url: openEvidenceUrl, kind: 'Consulta' },
 ];

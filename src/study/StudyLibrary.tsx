@@ -326,7 +326,7 @@ export function StudyLibrary({
             <p className="study-empty">{es ? 'No hay coincidencias con ese filtro. Prueba otra palabra clave en español o inglés.' : 'No cases matched this filter. Try another Spanish or English keyword.'}</p>
           ) : (
             <div className="study-grid">
-              {filtered.slice(current*12,current*12+12).map(entry => {
+              {filtered.slice(current*12,current*12+12).map((entry,index) => {
                 const demoText = entry.clinicalContext ? formatDemographics(entry.clinicalContext, language) : '';
                 return (
                   <article key={entry.id} className="card study-card">
@@ -335,14 +335,12 @@ export function StudyLibrary({
                       <span className={`tag tag--diff tag--${entry.difficulty}`}>
                         {entry.difficulty === 'basic' ? (es ? 'Básico' : 'Basic') : entry.difficulty === 'intermediate' ? (es ? 'Intermedio' : 'Intermediate') : (es ? 'Avanzado' : 'Advanced')}
                       </span>
-                      {!quizMode && <span className="tag tag--category">{categoryLabels[entry.category][language]}</span>}
-                    </div>
+                      </div>
 
-                    <h3>{quizMode ? (es ? 'Caso en autoevaluación (diagnóstico oculto)' : 'Self-assessment case (diagnosis hidden)') : entry.title[language]}</h3>
+                    <h3>{es?'Caso ':'Case '}{current*12+index+1}</h3>
                     <p className="study-vignette">{entry.clinicalVignette[language]}</p>
 
                     {demoText && <div className="study-context-pill">{demoText}</div>}
-                    {!quizMode && <details className="study-description"><summary>{es?'Resumen del caso':'Case summary'}</summary><p>{entry.summary[language]}</p></details>}
 
                     <div className="study-actions">
                       <button

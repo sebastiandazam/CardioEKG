@@ -19,12 +19,12 @@ export function ExpressIntake({
   language,
   context,
   onChangeContext,
-  onOpenWizard,
+
 }: {
   language: 'es' | 'en';
   context: ClinicalContext;
   onChangeContext: (next: ClinicalContext) => void;
-  onOpenWizard?: () => void;
+
 }) {
   const es = language === 'es';
   const [open, setOpen] = useState(false);
@@ -45,12 +45,7 @@ export function ExpressIntake({
           <Icon name="chevron" className="express-chevron"/>
         </button>
 
-        {onOpenWizard && (
-          <button type="button" className="button button--subtle express-wizard" onClick={onOpenWizard}>
-            <span>{es ? 'Asistente guiado (3 pasos)' : 'Guided setup (3 steps)'}</span>
-            <Icon name="arrow"/>
-          </button>
-        )}
+
       </div>
 
       {open && (

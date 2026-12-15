@@ -1,3 +1,4 @@
+import {signalSupport} from './signalSupport'
 import { useState, type ReactNode } from 'react';
 import { referenceReviewLabel } from './knowledge/referenceReview';
 import { Terms } from '../terms/context';
@@ -394,7 +395,7 @@ export function AnalysisPanel({
                     {analysis.findings.map(f => (
                       <article key={f.id}>
                         <h3><Terms>{f.label[language]}</Terms></h3>
-                        <ConfidenceBadge value={f.confidence} language={language} />
+                        <span className="signal-badge">{signalSupport(f,analysis.leads,analysis.measurements,es)}</span>
                         <ul>
                           {f.evidence.map((v, i) => (
                             <li key={i}>
@@ -453,7 +454,7 @@ export function AnalysisPanel({
               {analysis.findings.map(f => (
                 <article key={f.id}>
                   <h3><Terms>{f.label[language]}</Terms></h3>
-                  <ConfidenceBadge value={f.confidence} language={language} />
+                  <span className="signal-badge">{signalSupport(f,analysis.leads,analysis.measurements,es)}</span>
                   <ul>
                     {f.evidence.map((v, i) => (
                       <li key={i}>
@@ -494,7 +495,7 @@ export function AnalysisPanel({
                       <li key={i}><Terms>{text(v, language)}</Terms></li>
                     ))}
                   </ul>
-                  <ConfidenceBadge value={l.confidence} language={language} />
+                  <span className="signal-badge">{l.status==='evaluated'?(es?'Señal evaluable':'Evaluable signal'):l.summary[language]}</span>
                 </article>
               ))}
             </div>

@@ -1,3 +1,7 @@
+import {AtlasChoice} from './anatomy/AtlasChoice'
+import {LiveReferences} from './integrations/LiveReferences'
+import {blindCase,compareLabels} from './study/independent'
+import {checkRate} from './ecg/signalSupport'
 import { GlossarySearch } from './terms/GlossarySearch'
 import { version as appVersion } from '../package.json'
 import {PreexcitationPanel} from './ecg/PreexcitationPanel';
@@ -16,11 +20,11 @@ import {TrainingStatus} from './ecg/TrainingStatus';
 import {assessComparability} from './ecg/provenance';
 import {analyzeCase} from './ecg/analyze';
 import {AnalysisPanel} from './ecg/AnalysisPanel';
-import type {ExternalEvidenceNote} from './integrations/evidenceNote';
+
 import type {WaveMavenSample} from './integrations/waveMaven';
 import {BioDigitalPanel} from './integrations/BioDigital';
 import {OpenEvidencePanel} from './integrations/OpenEvidence';
-import {RemoteAnalysis} from './integrations/RemoteAnalysis';
+
 import {usePythonAnalysis} from './ecg/usePythonAnalysis';
 import {PythonStatus} from './ecg/PythonStatus';
 import type {CaseAnalysis} from './ecg/analysisTypes';
@@ -49,6 +53,7 @@ import './evolution.css'
 import './academy.css'
 import './reading.css'
 import './interface.css'
+import './glass.css'
 import {CrossCheck} from './ecg/CrossCheck'
 import {FormulaReview} from './ecg/FormulaReview'
 import { BrandLogo } from './BrandLogo'
@@ -59,7 +64,7 @@ const Capture = lazy(() => import('./research/install').then(module => ({
     <module.ResearchCapture {...props} approvedModel={researchEnabled ? module.approvedModel : undefined}/>,
 })))
 const StudyLibrary = lazy(() => import('./study/StudyLibrary').then(module => ({ default: module.StudyLibrary })));
-const DiagnosticAI=lazy(()=>import('./integrations/diagnosticAI/DiagnosticAI').then(module=>({default:module.DiagnosticAI})));
+
 const Heart3D = lazy(() => import('./anatomy/Heart3D').then(module => ({ default: module.Heart3D })))
 type ExternalBridgeRef = { caseId: number; context: { es: string; en: string }; diagnosis: { es: string; en: string }; launchUrl: string; attribution: string }
 
@@ -112,7 +117,7 @@ class LazyErrorBoundary extends Component<
   }
 }
 
-type ViewerSnapshot={externalEvidence?:ExternalEvidenceNote;longSelected?:boolean;lead:Lead;cursor:number;context:ClinicalContext}
+type ViewerSnapshot={longSelected?:boolean;lead:Lead;cursor:number;context:ClinicalContext}
 const ui = {
   es: {
     start: 'Analizar ECG', examples: 'Casos', terms: 'Glosario', heart: 'Anatomía cardíaca 3D',
@@ -149,20 +154,18 @@ function SourceLinks({ ids }: { ids: readonly string[] }) {
   })}</div>
 }
 
-function Evidence({analysis, context, recordingContext, externalEvidence, onExternalEvidence, localMode, enableExternal}: {
+function Evidence({analysis, context, recordingContext, localMode, enableExternal}: {
   enableExternal:()=>void;
   analysis: CaseAnalysis;
   context?: ClinicalContext;
   recordingContext?: string;
-  externalEvidence?: ExternalEvidenceNote;
-  onExternalEvidence: (value: ExternalEvidenceNote | undefined) => void;
+
   localMode: boolean;
 }) {
   const {language} = useLanguage()
   const prompt = makeAnalysisPrompt(analysis, language, {...context, freeText: undefined}, recordingContext)
   return <OpenEvidencePanel enableExternal={enableExternal} language={language} prompt={localMode?prompt:makeAnalysisPrompt(analysis,language,{...context,freeText:undefined},recordingContext,true)} comparison={prompt} localMode={localMode}
-    value={localMode ? undefined : externalEvidence}
-    onChange={localMode ? undefined : onExternalEvidence}/>
+    />
 }
 
 function Management({ item,analysis }: { item: ViewerCase;analysis:CaseAnalysis }) {
@@ -221,25 +224,15 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
   const analysis=useMemo(()=>analyzeCase(analysisItem),[analysisItem])
   const recordingContext=intake?`${ui[language].indications[intake.indication]}; ${ui[language].settings[intake.setting]}; ${language==='es'?'signos de alarma declarados':'reported warning signs'}: ${intake.safety==='clear'?'no':intake.safety==='urgent'?(language==='es'?'sí':'yes'):(language==='es'?'no se sabe':'unknown')}`:undefined
   const resolved={...item.measurements,...Object.fromEntries(analysis.measurements.map(m=>[m.key,m.value]))}
-  const [reviews,setReviews]=useState<Record<string,string>>({})
+
   const [visitedEvidence,setVisitedEvidence]=useState(false)
   useEffect(()=>{if(activeTab==='evidence')setVisitedEvidence(true)},[activeTab])
-  useEffect(()=>{if(localMode){setReviews({});setExternalEvidence(undefined)}},[localMode])
-  const reviewedInput=useRef(analysisItem.clinicalContext)
-  useEffect(()=>{
-    if(reviewedInput.current!==context){
-      setReviews({});setExternalEvidence(undefined)
-      reviewedInput.current=context
-    }
-  },[context])
-  const [externalEvidence,setExternalEvidence]=useState<ExternalEvidenceNote|undefined>(snapshot?.externalEvidence??item.externalEvidence);
-  const [includeExternalEvidence,setIncludeExternalEvidence]=useState(false);
-  useEffect(()=>setIncludeExternalEvidence(false),[externalEvidence]);
+
   const [includeReportNote,setIncludeReportNote]=useState(false);
   const [detailedReport,setDetailedReport]=useState(false);
   useEffect(()=>setIncludeReportNote(false),[context.freeText]);
   const [reportBusy,setReportBusy]=useState(false),[reportError,setReportError]=useState('')
-  async function download(){if(reportBusy||pythonState.status!=='ready')return;setReportBusy(true);setReportError('');try{const module=await import('./report/report');const safeAnalysisItem=localMode?{...analysisItem,clinicalContext:sanitizeContextForExternal(analysisItem.clinicalContext,language)}:analysisItem;await module.downloadReport({...safeAnalysisItem,measurements:resolved,externalEvidence:localMode ? undefined : externalEvidence},analysis,language,{detailed:detailedReport,includeFreeText:includeReportNote,includeExternalEvidence:!localMode && includeExternalEvidence});setIncludeReportNote(false);setIncludeExternalEvidence(false);}catch{setReportError(language==='es'?'No se pudo generar el informe en este dispositivo. Conserva el caso y vuelve a intentar.':'Could not generate the report on this device. Keep the case and retry.');}finally{setReportBusy(false);}}
+  async function download(){if(reportBusy||pythonState.status!=='ready')return;setReportBusy(true);setReportError('');try{const module=await import('./report/report');const safeAnalysisItem=localMode?{...analysisItem,clinicalContext:sanitizeContextForExternal(analysisItem.clinicalContext,language)}:analysisItem;await module.downloadReport({...safeAnalysisItem,measurements:resolved,externalEvidence:undefined},analysis,language,{detailed:detailedReport,includeFreeText:includeReportNote,includeExternalEvidence:false});setIncludeReportNote(false);}catch{setReportError(language==='es'?'No se pudo generar el informe en este dispositivo. Conserva el caso y vuelve a intentar.':'Could not generate the report on this device. Keep the case and retry.');}finally{setReportBusy(false);}}
   function serializeTrace(t: ViewerCase['rhythmTrace'] | undefined){
     if(!t||!t.mv?.length||!(t.seconds>0))return null;
     return {
@@ -309,6 +302,8 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
   const es=language==='es'
   const ready=pythonState.status==='ready'
   const reading=ready?analysis.systematic:undefined
+  const consistency=checkRate(analysis.leads,resolved.rateBpm,item.synchronized&&!item.rhythmTrace)
+  const match=studyMeta?compareLabels(analysis.presumptive?.resolution!=='insufficient-to-differentiate'&&analysis.presumptive?.primary?.status==='met'?analysis.presumptive.primary.name[language]:undefined,studyMeta.title[language]):'unknown'
   const evaluated=analysis.leads.filter(l=>l.status==='evaluated')
   const unavailable=leads.filter(l=>!evaluated.some(x=>x.lead===l))
   const critical=reading?.sections.flatMap(s=>s.statements).filter(s=>s.urgent)??[]
@@ -318,7 +313,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
   const teachingPlayback=teachingEnabled || (syncWithEcg && playing && !markers?.length)
   const activePhase = teachingPlayback ? teaching.phase : markers?.length ? active?.phase ?? null : manualPhase
   const phaseProgress = teachingPlayback ? teaching.progress : active ? (cursor - active.start) / (active.end - active.start) : 0.73
-  useEffect(()=>{onSnapshot?.({lead,cursor,context,longSelected,externalEvidence})},[lead,cursor,context,longSelected,externalEvidence,onSnapshot])
+  useEffect(()=>{onSnapshot?.({lead,cursor,context,longSelected})},[lead,cursor,context,longSelected,onSnapshot])
   const timeline = useRef(cursor)
   useEffect(() => { timeline.current = cursor }, [cursor])
   useEffect(() => {
@@ -391,7 +386,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
     <header className="viewer-header">
       <div className="viewer-header-main">
         <div className="viewer-header-meta">{studyMeta?<span>{es?"Caso docente":"Teaching case"} · {studyMeta.source.toUpperCase()}</span>:<Origin item={item}/>}</div>
-        <h1>{maskQuiz ? (es?'Autoevaluación':'Self-assessment') : item.title?.[language]?.replace(/ · (PTB-XL|LUDB)$/i,'') ?? (es?'Revisión del ECG':'ECG review')}</h1>
+        <h1>{maskQuiz ? (es?'Autoevaluación':'Self-assessment') : (studyMeta?(es?'Caso ':'Case ')+studyMeta.recordId.split('/').pop()?.replace(/_(hr|lr)$/,''):undefined) ?? item.title?.[language]?.replace(/ · (PTB-XL|LUDB)$/i,'') ?? (es?'Revisión del ECG':'ECG review')}</h1>
         {intake && <p className="case-context"><strong>{ui[language].caseContext}</strong> · {ui[language].indications[intake.indication]} · {ui[language].settings[intake.setting]}</p>}
       </div>
     </header>
@@ -402,7 +397,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
         <strong>{language === 'es' ? 'Modo Autoevaluación (Quiz) activo' : 'Quiz Mode active (diagnosis hidden)'}</strong>
         {studyMeta && <p>{studyMeta.clinicalVignette[language]}</p>}
       </div>
-      <button type="button" className="button button--primary" onClick={() => setQuizRevealed(true)}>{language === 'es' ? 'Revelar diagnóstico de referencia y perlas docentes' : 'Reveal reference diagnosis & teaching points'}</button>
+      <button type="button" className="button button--primary" onClick={() => setQuizRevealed(true)}>{language === 'es' ? 'Ver lectura de CardioEKG' : 'Show CardioEKG reading'}</button>
     </section>}
 
 
@@ -424,13 +419,13 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
       <button type="button" role="tab" aria-selected={activeTab==='model'} onClick={()=>setActiveTab('model')}>{es?'Corazón 3D':'3D Heart'}</button>
       <button type="button" role="tab" aria-selected={activeTab === 'evidence'} onClick={() => setActiveTab('evidence')}>
         <span>OpenEvidence</span>
-        {!localMode && externalEvidence?.text.trim() && <span className="tab-badge is-done">✓</span>}
+
       </button>
       <button type="button" role="tab" aria-selected={activeTab === 'report'} onClick={() => setActiveTab('report')}>
         <span>{language === 'es' ? 'Informe' : 'Report'}</span>
       </button>
     </nav>
-    {['summary','diagnosis'].includes(activeTab) && <section className="measurements-strip-wrap" aria-label={copy.measurements}>
+    {!maskQuiz && ['summary','diagnosis'].includes(activeTab) && <section className="measurements-strip-wrap" aria-label={copy.measurements}>
       <div className="measurements measurements--strip" title={es?"≈ Estimación · QTcF corregido por Fridericia":"≈ Estimate · QTcF corrected by Fridericia"}>
         {measurements.map(metric => {
           const detail = analysis.measurements.find(m => m.key === metric.key)!
@@ -505,7 +500,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
               )}
           </div>
           {viewMode === 'grid' ? (
-            <MultiLeadGrid traces={item.traces} rhythmTrace={item.rhythmTrace} selectedLead={lead} longSelected={longSelected} highlightedText={highlightedText} gainMmMv={gainMmMv} language={language} onSelectLead={(selected, isLong) => { if (isLong) { changeLead('II'); setLongSelected(true); } else { setLongSelected(false); changeLead(selected); } setViewMode('single'); }}/>
+            <MultiLeadGrid traces={item.traces} rhythmTrace={item.rhythmTrace} selectedLead={lead} longSelected={longSelected} highlightedText={maskQuiz?undefined:highlightedText} gainMmMv={gainMmMv} language={language} onSelectLead={(selected, isLong) => { if (isLong) { changeLead('II'); setLongSelected(true); } else { setLongSelected(false); changeLead(selected); } setViewMode('single'); }}/>
           ) : (
             <>
               <div className="lead-controls" aria-label={copy.selectedLead}>
@@ -546,7 +541,11 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
           })}</div>:<p><Terms>{analysis.impression[language]}</Terms></p>}
           {!!(analysis.warnings.length+analysis.limitations.length)&&<details><summary>{es?'Advertencias y límites del registro':'Warnings and limitations'}</summary>{[...analysis.warnings,...analysis.limitations].map((x,i)=><p key={i}><Terms>{x[language]}</Terms></p>)}</details>}
         </section>}
-    <details className="teaching-reference" hidden={maskQuiz||(!studyMeta&&!item.educationalReference)}><summary>{es?"Referencia docente":"Teaching reference"}</summary>
+    {!maskQuiz && ready && (studyMeta||item.educationalReference) && <section className="card teaching-result">
+      <h2>{es?'Lectura de CardioEKG':'CardioEKG reading'}</h2>
+      <p><Terms>{analysis.presumptive?.summary[language]??conclusionText}</Terms></p>
+      <details className="teaching-reference"><summary>{es?'Revelar diagnóstico de referencia':'Reveal reference diagnosis'}</summary>
+      {studyMeta&&<p>{match==='same'?(es?'Coincide el nombre del diagnóstico principal. Comprueba también los demás hallazgos.':'The primary label matches. Check additional findings.'):match==='different'?(es?'Las etiquetas difieren. Revisa el trazado y contrasta los criterios antes de concluir.':'Labels differ. Review the tracing and compare criteria.'):es?'Sin diagnóstico principal comparable.':'No comparable primary diagnosis.'}</p>}
     {studyMeta && (!quizMode || quizRevealed) && <section className="card educational-reference">
       {attempt && <p><strong>{language==="es"?"Mi lectura":"My interpretation"}</strong> · {attempt}</p>}<h2>{studyMeta.source.toUpperCase()} · {studyMeta.recordId}</h2>
       <p><strong><Terms>{studyMeta.title[language]}</Terms></strong></p>
@@ -555,7 +554,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
       <a href={studyMeta.sourceUrl} target="_blank" rel="noreferrer">{studyMeta.attribution[language]}</a>
     </section>}
     {item.educationalReference && !maskQuiz && <section className="card educational-reference"><h2>{language === 'es' ? 'Referencia docente de Wave-Maven' : 'Wave-Maven teaching reference'} · {item.educationalReference.caseId}</h2><p><strong><Terms>{item.educationalReference.diagnosis[language]}</Terms></strong></p><p>{language === 'es' ? 'Diagnóstico publicado por la fuente. Se muestra separado de las medidas y de la impresión calculadas por CardioEKG.' : 'Diagnosis published by the source. Displayed separately from CardioEKG measurements and computed impression.'}</p><a href={item.educationalReference.sourceUrl} target="_blank" rel="noreferrer">{item.educationalReference.attribution}</a></section>}
-    </details>
+    </details></section>}
         {!maskQuiz && <details className="reading-extra"><summary>{es?'Fórmulas y comprobación de medidas':'Formulas and measurement checks'}</summary>
         {!maskQuiz && pythonState.result && <aside className="card math24">
           <CrossCheck item={item} data={resolved} es={language==='es'}/>
@@ -566,6 +565,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
         {!maskQuiz && pythonState.result && <FormulaReview data={resolved} regular={pythonState.result.quality.irregular===false && pythonState.result.derived.qtcFridericiaMs!=null} es={language==='es'}/>}
         </details>}
         {!maskQuiz && <GlossarySearch/>}
+        {!maskQuiz && ready && !localMode && <LiveReferences es={es} localMode={localMode} enableExternal={enableExternal}/>}
       </div>
     )}
 
@@ -575,11 +575,17 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
           <p className="card tab-pending" role="status">{language === 'es' ? 'El motor está calculando las medidas. El análisis diferencial y las escalas aparecerán al completarse.' : 'The engine is calculating measurements. Differential analysis and scales will appear when complete.'}</p>
         ) : (
           <div className="viewer-diagnosis-stack">
+          <details className="signal-review"><summary>{es?'Cómo verificar la lectura':'How to check this reading'} · {evaluated.length}/12</summary>
+          <p>{es?'La confianza clínica no está calibrada. Verifica las derivaciones indicadas y corrige los límites con el compás si no coinciden con el original.':'Clinical confidence is uncalibrated. Check the indicated leads and adjust boundaries with calipers against the original.'}</p>
+          <p>{consistency?(es?'FC en '+consistency.count+' derivaciones simultáneas. Diferencia máxima de ':'HR across '+consistency.count+' simultaneous leads. Maximum difference of ')+consistency.spread.toFixed(1)+(es?' lpm. ':' bpm. ')+(consistency.consistent?(es?'Frecuencia reproducible.':'Rate is repeatable.'):(es?'Revisa la detección de cada QRS.':'Check QRS detection.')):(es?'No hay suficientes complejos simultáneos comparables para comprobar la frecuencia entre derivaciones.':'Insufficient comparable simultaneous complexes for rate verification.')}</p>
+          <button type="button" className="button button--subtle" onClick={()=>{setViewMode('single');setToolsOpen(true);setShowBounds(true);setCalipersEnabled(true);setPlaying(false);setActiveTab('summary');requestAnimationFrame(()=>document.querySelector('.waveform-card')?.scrollIntoView({block:'start'}))}}>{es?'Revisar límites con el compás':'Check boundaries with calipers'}</button>
+          {analysis.measurements.filter(m=>m.value===null).map(m=><p key={m.key}>{measurements.find(v=>v.key===m.key)?.label} · {m.reason[language]}</p>)}
+          </details>
         {!maskQuiz && <div className="viewer-hero-grid">
           <ResultCard
             result={analysis.presumptive}
             conclusion={conclusionText}
-            confidence={analysis.confidence}
+            confidence={analysis.confidence} rateCheck={consistency}
             isPartial={analysis.systematic?.level === 'partial'}
             ready={pythonState.status === 'ready'}
             language={language}
@@ -605,6 +611,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
                 ) : undefined
               }
             />
+            <LiveReferences key={item.id} es={es} localMode={localMode} enableExternal={enableExternal}/>
             <GlossarySearch/>
           </div>
         )}
@@ -620,7 +627,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
       </div>)}
     {activeTab==='model' && (<div className="viewer-tabpanel model-room" role="tabpanel">
         <div className="model-column">
-          <section className="card heart-card" aria-label={copy.conductionModel}>
+          <AtlasChoice es={es} localMode={localMode} enableExternal={enableExternal}><section className="card heart-card" aria-label={copy.conductionModel}>
             <div className="heart-head">
               <div className="section-title"><div><h2>{ui[language].heart}</h2><p>{ui[language].reference}</p></div></div>
               <label className="heart-sync-badge">
@@ -678,7 +685,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
             {item.automaticMarkers && !teachingPlayback && <p className="heart-caption">{language === 'es' ? 'Límites temporales estimados automáticamente; no son anotaciones clínicas verificadas.' : 'Automatically estimated temporal boundaries; these are not verified clinical annotations.'}</p>}
             {!localMode && <BioDigitalPanel language={language}/>}
             <p className="heart-caption">{activePhase ? copy.phaseNames[activePhase] : item.pattern === 'af' ? copy.disorganized : copy.betweenPhases}{!markers && ` · ${copy.referenceDiagram}`}{playing && !item.synchronized && annotated && ` · ${copy.annotatedQrs}`}</p>
-          </section>
+          </section></AtlasChoice>
         </div>
       </div>
     )}
@@ -691,21 +698,8 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
     {pythonState.status === 'ready' && (activeTab === 'evidence'||visitedEvidence) && (
       <div className="viewer-tabpanel viewer-evidence-stack" style={{display:activeTab==='evidence'?undefined:'none'}} role="tabpanel">
 
-        <Evidence enableExternal={enableExternal} key={item.id} localMode={localMode} analysis={analysis} context={context} externalEvidence={externalEvidence} onExternalEvidence={setExternalEvidence} recordingContext={recordingContext}/>
-        {!localMode && <section className="card compare24">
-        <h2>{language==='es'?'Comparar lecturas':'Compare readings'}</h2>
-        <p>{language==='es'?'Revisa primero los datos sin revelar la hipótesis local. Contrasta después cada respuesta con las derivaciones y las fuentes. El acuerdo entre modelos no confirma un diagnóstico.':'Review data without the local hypothesis first. Check each answer against the leads and sources. Agreement does not confirm a diagnosis.'}</p>
-        <details><summary>CardioEKG</summary><Terms>{analysis.presumptive?.summary[language]??analysis.impression[language]}</Terms></details>
-        {Object.entries({...reviews,...(externalEvidence?.text?{OpenEvidence:externalEvidence.text}:{})}).map(([model,text])=><details key={model}><summary>{model}</summary><p style={{whiteSpace:'pre-wrap'}}><Terms>{text}</Terms></p></details>)}
-        <textarea rows={3} placeholder={language==='es'?'Anota discrepancias, datos faltantes y referencias por comprobar…':'Note discrepancies, missing data and sources to check…'} aria-label={language==='es'?'Notas de contraste':'Comparison notes'}/>
-        </section>}
-        {!localMode && (
-          <LazyErrorBoundary language={language} onHome={onHome} resetKey={item.id}>
-            <Suspense fallback={null}>
-              <DiagnosticAI onReview={(model,text)=>setReviews(prev=>({...prev,[model]:text}))} item={analysisItem} analysis={analysis} language={language} recordingContext={recordingContext}/>
-            </Suspense>
-          </LazyErrorBoundary>
-        )}
+        <Evidence enableExternal={enableExternal} key={item.id} localMode={localMode} analysis={analysis} context={context} recordingContext={recordingContext}/>
+
       </div>
     )}
 
@@ -715,7 +709,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
         <section className="report-download card" aria-label={language === 'es' ? 'Informe y exportación' : 'Report & export'}>
           <h2>{language === 'es' ? 'Informe y exportación' : 'Report & export'}</h2>
           <label><input type="checkbox" checked={detailedReport} onChange={e => setDetailedReport(e.target.checked)}/>{language === 'es' ? 'Informe técnico ampliado: método, trazados completos y bibliografía completa' : 'Expanded technical report: methods, full tracings and complete bibliography'}</label>
-          {!localMode && externalEvidence?.text.trim() && <label><input type="checkbox" checked={includeExternalEvidence} onChange={e => setIncludeExternalEvidence(e.target.checked)}/>{language === 'es' ? 'Incluir la respuesta pegada de OpenEvidence y sus referencias en esta descarga (origen no verificado).' : 'Include the pasted OpenEvidence response and references in this download (origin unverified).'}</label>}
+
           {context.freeText?.trim() && (
             <div className="report-note-option">
               <label><input type="checkbox" checked={includeReportNote} onChange={e => setIncludeReportNote(e.target.checked)}/>{language === 'es' ? 'Incluir nota clínica (redactada con HIPAA Safe Harbor) en esta descarga.' : 'Include clinical note (HIPAA Safe Harbor redacted) in this download.'}</label>
@@ -747,7 +741,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
           <h2>{language === 'es' ? 'Motor de análisis y validación' : 'Analysis engine & validation'}</h2>
           {item.origin === 'research' && item.pattern === 'indeterminate' && item.findingOrigin === 'manual' && <p className="capture-result-note" role="status">{language === 'es' ? 'La impresión calculada integra medidas, morfología, eje y contexto clínico opcional. Revisa sus evidencias, alternativas y confianza antes de usarla para una decisión clínica.' : 'The calculated impression integrates measurements, morphology, axis and optional clinical context. Review its evidence, alternatives and confidence before using it for a clinical decision.'}</p>}
           <PythonStatus state={pythonState} language={language} showWhenClean/>
-          {!localMode && <RemoteAnalysis item={analysisItem} local={analysis} language={language}/>}
+
           <TrainingStatus language={language}/>
         </section>
       </div>
@@ -785,11 +779,14 @@ function Library({
 
 const ClinicalLibrary=lazy(()=>import('./ecg/knowledge/ClinicalLibrary').then(m=>({default:m.ClinicalLibrary})))
 
-function Sources({ onHome }: { onHome?: () => void }) {
+function Sources({ onHome,localMode,enableExternal }: { onHome?: () => void;localMode:boolean;enableExternal:()=>void }) {
   const { language, copy } = useLanguage()
   const { sources } = getEvidence(language)
   return <><div className="page-heading"><div><h1>{copy.sources}</h1><p>{copy.sourcesIntro}</p></div></div>
+    <LiveReferences es={language==='es'} localMode={localMode} enableExternal={enableExternal}/>
+    <details className="rules-archive"><summary>{language==='es'?'Fuentes históricas de las reglas · auditoría':'Historical rule sources · audit'}</summary>
     <LazyErrorBoundary language={language} onHome={onHome}><Suspense fallback={<p>{language==='es'?'Cargando biblioteca…':'Loading library…'}</p>}><ClinicalLibrary language={language}/></Suspense></LazyErrorBoundary>
+    </details>
     <div className="source-grid">{(['Medicina', 'Datos', 'Diseño', 'Consulta'] as const).map(kind => <section className="card source-card" key={kind}><h2>{copy.sourceKinds[kind]}</h2><SourceLinks ids={sources.filter(source => source.kind === kind).map(source => source.id)}/></section>)}</div>
   </>
 }
@@ -833,7 +830,7 @@ function App() {
   }
   function openCase(selected:ViewerCase, options?: { quizMode?: boolean; studyMeta?: StudyManifestEntry }){
     setViewerMeta(options ?? null);
-    dispatch({type:'open',item:selected});
+    dispatch({type:'open',item:options?.studyMeta?blindCase(selected):selected});
     window.history.pushState({cardioekg:true,page:'viewer'},'','#viewer');
     window.scrollTo(0,0);
   }
@@ -921,12 +918,12 @@ function App() {
           <p>{externalBridge.context[language]}</p>
           <p>{language==='es'?'Descarga o copia la imagen/GIF en Wave-Maven y pégala o suéltala aquí abajo para estudiarla en Cardioscopio:':'Copy or download the ECG image/GIF from Wave-Maven and paste or drop it below to study it inside Cardioscope:'} <a href={externalBridge.launchUrl} target="_blank" rel="noreferrer">{externalBridge.launchUrl}</a></p>
         </article>}
-        {!captureSample && !externalBridge && <fieldset className="card triage24">
-          <legend>{language==='es'?'¿Hay signos de alarma ahora?':'Any warning signs now?'}</legend>
+        {!captureSample && !externalBridge && <section className="card triage24" role="group" aria-labelledby="alarm-heading">
+          <h2 id="alarm-heading">{language==='es'?'¿Hay signos de alarma ahora?':'Any warning signs now?'}</h2>
           <p>{language==='es'?'Dolor torácico, disnea intensa, desmayo reciente o dificultad súbita para hablar o mover un lado del cuerpo. Si están presentes, busca atención urgente sin esperar el ECG.':'Chest pain, severe breathlessness, recent fainting or sudden speech difficulty or weakness on one side. Seek emergency care immediately if present.'}</p>
           {(['urgent','clear','uncertain'] as const).map((s,i)=><button type="button" className="button" key={s} aria-pressed={intake.safety===s} onClick={()=>dispatch({type:'intake',value:{...intake,safety:s,warningAcknowledged:false}})}>{(language==='es'?['Sí','No','Sin confirmar']:['Yes','No','Unconfirmed'])[i]}</button>)}
-        </fieldset>}
-        <ExpressIntake language={language} context={captureContext} onChangeContext={setCaptureContext} onOpenWizard={() => navigate('intake')} />
+        </section>}
+        <ExpressIntake language={language} context={captureContext} onChangeContext={setCaptureContext} />
         <LazyErrorBoundary language={language} onHome={() => {dispatch({type:'discard-capture'});setCaptureSample(null);setPendingSample(null);setExternalBridge(null);navigate('home')}} resetKey={captureKey}><Suspense fallback={<p role="status">{copy.loadingCapture}</p>}>
           <Capture key={captureKey} format={intake.format} initialDocument={captureSample?.file} initialClinicalContext={Object.keys(captureContext).length?captureContext:captureSample?.clinicalContext} language={language} onDigitalCase={viewerCase=>{setExternalBridge(null);setCaptureSample(null);openCase({...viewerCase,clinicalContext:{...captureContext,...viewerCase.clinicalContext}});}} onConfirm={result => {const reference=captureSample?.reference ?? (externalBridge ? { provider: 'ECG Wave-Maven' as const, caseId: externalBridge.caseId, diagnosis: externalBridge.diagnosis, attribution: externalBridge.attribution, sourceUrl: externalBridge.launchUrl, context: externalBridge.context } : undefined);openCase({ ...result,id:reference?`wave-maven-${reference.caseId}-session`:'private-session',clinicalContext:Object.keys(captureContext).length?captureContext:result.clinicalContext,...(reference?{educationalReference:reference,title:reference.context,sourceUrl:reference.sourceUrl,attribution:{es:reference.attribution,en:reference.attribution}}:{})});setCaptureSample(null);setExternalBridge(null);}} onExit={() => {dispatch({type:'discard-capture'});setCaptureSample(null);setPendingSample(null);setExternalBridge(null);navigate('home')}}/>
         </Suspense></LazyErrorBoundary>
@@ -935,7 +932,7 @@ function App() {
       {page === 'viewer' && item && (
         <Viewer enableExternal={()=>setLocalMode(false)} key={generation + item.id} item={item} localMode={localMode} quizMode={viewerMeta?.quizMode} studyMeta={viewerMeta?.studyMeta} snapshot={viewerSnapshot.current?.key===`${generation}:${item.id}`?viewerSnapshot.current.state:undefined} onSnapshot={value=>{viewerSnapshot.current={key:`${generation}:${item.id}`,state:value}}} intake={caseIntake} onHome={() => navigate('home')} onDiscard={item.origin === 'research' ? discardCase : undefined}/>
       )}
-      {page === 'sources' && <Sources onHome={() => navigate('home')}/>}
+      {page === 'sources' && <Sources localMode={localMode} enableExternal={()=>setLocalMode(false)} onHome={() => navigate('home')}/>}
     </main>
     <footer className="site-footer"><BrandLogo/><small>v{appVersion}</small><button type="button" onClick={() => navigate('sources')}>{copy.sources}</button></footer>
     <nav className="mobile-bottom-nav" aria-label={copy.navigation}>

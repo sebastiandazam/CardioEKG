@@ -22,9 +22,9 @@ test('unconfigured provider components render actionable status and manual evide
  for(const Component of [m.exports.BioDigitalPanel,m.exports.OpenEvidencePanel]){const html=renderToStaticMarkup(React.createElement(Component,{language:'es',onChange:()=>{}}));assert.ok(!html.includes('<iframe'),'iframe loads only after click');assert.ok(!html.includes('<script'));}
  const props={language:'en',prompt:'Example ECG prompt',onChange:()=>{}};
  const html=renderToStaticMarkup(React.createElement(m.exports.OpenEvidencePanel,props));
- assert.ok(html.includes('manually pasted'));
+ assert.doesNotMatch(html,/manually pasted|Keep an OpenEvidence response/);
  assert.ok(html.includes('https://www.openevidence.com/'));
- assert.ok(html.indexOf('Example ECG prompt')<html.indexOf('Keep an OpenEvidence response'));
+ assert.ok(html.includes('Example ECG prompt'));
  const local=renderToStaticMarkup(React.createElement(m.exports.OpenEvidencePanel,{...props,localMode:true,onChange:undefined}));
  assert.ok(local.includes('Example ECG prompt'));
  assert.doesNotMatch(local, /openevidence\.com|<iframe|Keep an OpenEvidence response/);
