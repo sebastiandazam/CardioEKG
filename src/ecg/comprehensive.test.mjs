@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {buildSync} from 'esbuild';
-const code = buildSync({stdin: {contents: "export {analyzeCase} from './src/ecg/analyze';export {simulations} from './src/cases';", resolveDir: process.cwd()}, bundle: true, write: false, platform: 'node', format: 'esm'}).outputFiles[0].text;
-const {analyzeCase, simulations} = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
+const code = buildSync({stdin: {contents: "export {systematicReading} from './src/ecg/comprehensive';export {analyzeCase} from './src/ecg/analyze';export {simulations} from './src/cases';", resolveDir: process.cwd()}, bundle: true, write: false, platform: 'node', format: 'esm'}).outputFiles[0].text;
+const {analyzeCase, simulations, systematicReading} = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
 
 const sim = pattern => simulations.find(s => s.pattern === pattern);
 const read = (traces, context = {}, pattern = 'indeterminate') => analyzeCase({traces, measurements: {rateBpm: null, prMs: null, qrsMs: null, qtMs: null, axisDeg: null}, origin: 'research', findingOrigin: 'manual', pattern, synchronized: true, rhythmLead: 'II', automaticMarkers: true, clinicalContext: context}).systematic;
@@ -86,3 +86,15 @@ test('irregular RR and undelineated P suggest AF without claiming established at
  assert.ok(reading.sections.find(s=>s.id==='rhythm').statements.some(s=>s.status==='suggests'&&/auricular probable/.test(s.text.es)));
  assert.ok(!reading.diagnoses.some(v=>/^fibrilación auricular( con respuesta ventricular rápida)?$/i.test(v.es)));
 });
+
+test('RBBB with ST elevation does not imply Sgarbossa or benign secondary change',()=>{
+  const reading=systematicReading({
+    values:{rateBpm:78,qrsMs:146,prMs:166,qtMs:400,axisDeg:24},details:{},context:{},evaluatedLeads:['V1','V2'],
+    findings:[{id:'rbbb-morphology',category:'conduction',label:{es:'BRD',en:'RBBB'},sourceLeads:['V1']},
+      {id:'st-elevation',category:'repolarization',label:{es:'Elevación ST',en:'ST elevation'},urgent:true,sourceLeads:['V1','V2']}]
+  })
+  const st=reading.sections.find(s=>s.id==='st-t').statements[0]
+  assert.equal(st.urgent,true)
+  assert.doesNotMatch(st.text.es+st.text.en,/Sgarbossa|esperable|expected as/)
+  assert.match(st.text.es,/No se excluye isquemia/)
+})

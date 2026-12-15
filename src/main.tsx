@@ -47,6 +47,7 @@ import './workspace.css'
 import './controls.css'
 import './evolution.css'
 import './academy.css'
+import './reading.css'
 import {CrossCheck} from './ecg/CrossCheck'
 import {FormulaReview} from './ecg/FormulaReview'
 import { BrandLogo } from './BrandLogo'
@@ -147,7 +148,8 @@ function SourceLinks({ ids }: { ids: readonly string[] }) {
   })}</div>
 }
 
-function Evidence({analysis, context, recordingContext, externalEvidence, onExternalEvidence, localMode}: {
+function Evidence({analysis, context, recordingContext, externalEvidence, onExternalEvidence, localMode, enableExternal}: {
+  enableExternal:()=>void;
   analysis: CaseAnalysis;
   context?: ClinicalContext;
   recordingContext?: string;
@@ -157,7 +159,7 @@ function Evidence({analysis, context, recordingContext, externalEvidence, onExte
 }) {
   const {language} = useLanguage()
   const prompt = makeAnalysisPrompt(analysis, language, {...context, freeText: undefined}, recordingContext)
-  return <OpenEvidencePanel language={language} prompt={localMode?prompt:makeAnalysisPrompt(analysis,language,{...context,freeText:undefined},recordingContext,true)} comparison={prompt} localMode={localMode}
+  return <OpenEvidencePanel enableExternal={enableExternal} language={language} prompt={localMode?prompt:makeAnalysisPrompt(analysis,language,{...context,freeText:undefined},recordingContext,true)} comparison={prompt} localMode={localMode}
     value={localMode ? undefined : externalEvidence}
     onChange={localMode ? undefined : onExternalEvidence}/>
 }
@@ -200,9 +202,9 @@ function Management({ item,analysis }: { item: ViewerCase;analysis:CaseAnalysis 
   </section>
 }
 
-function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapshot, quizMode, studyMeta, localMode }: { item: ViewerCase; localMode: boolean; openLibrary: () => void; onHome?: () => void; onDiscard?: () => void; intake: IntakeAnswers | null;snapshot?:ViewerSnapshot;onSnapshot?:(value:ViewerSnapshot)=>void; quizMode?: boolean; studyMeta?: StudyManifestEntry }) {
+function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapshot, enableExternal, quizMode, studyMeta, localMode }: { item: ViewerCase; enableExternal:()=>void; localMode: boolean; openLibrary: () => void; onHome?: () => void; onDiscard?: () => void; intake: IntakeAnswers | null;snapshot?:ViewerSnapshot;onSnapshot?:(value:ViewerSnapshot)=>void; quizMode?: boolean; studyMeta?: StudyManifestEntry }) {
   const { language, copy } = useLanguage()
-  const [activeTab, setActiveTab] = useState<'summary' | 'diagnosis' | 'context' | 'evidence' | 'report'>('summary')
+  const [activeTab, setActiveTab] = useState<'summary' | 'diagnosis' | 'context' | 'model' | 'evidence' | 'report'>('summary')
   const [quizRevealed, setQuizRevealed] = useState(false)
   useEffect(() => { setQuizRevealed(false) }, [item.id, quizMode])
   const [attempt,setAttempt]=useState("")
@@ -281,7 +283,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
     return qrs ? (qrs.start + qrs.end) / 2 : 0
   })
   const [playing, setPlaying] = useState(false)
-  const [viewMode, setViewMode] = useState<'single' | 'grid'>('single')
+  const [viewMode, setViewMode] = useState<'single' | 'grid'>(leads.every(l=>item.traces[l])?'grid':'single')
   const [gainMmMv, setGainMmMv] = useState<5 | 10 | 20 | 'auto'>('auto')
   const [calipersEnabled, setCalipersEnabled] = useState(false)
   const [caliperT1, setCaliperT1] = useState(0.4)
@@ -300,7 +302,15 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
   const annotated = longSelected?analysis.rhythmAnalysis?.markers:analysis.leads.find(l=>l.lead===lead)?.markers ?? item.markersByLead?.[lead] ?? item.markers
   const markers = annotated && syncWithEcg ? annotated : undefined
   const active: Marker | null = markers?.find(marker => marker.start <= cursor && marker.end >= cursor) ?? null
-  const windowLength = duration > 0 ? Math.min(duration, 5) : 5
+  const [span,setSpan]=useState(5)
+  const windowLength = duration > 0 ? Math.min(duration, span) : span
+  const es=language==='es'
+  const ready=pythonState.status==='ready'
+  const reading=ready?analysis.systematic:undefined
+  const evaluated=analysis.leads.filter(l=>l.status==='evaluated')
+  const unavailable=leads.filter(l=>!evaluated.some(x=>x.lead===l))
+  const critical=reading?.sections.flatMap(s=>s.statements).filter(s=>s.urgent)??[]
+  useEffect(()=>{if(activeTab!=='summary'&&activeTab!=='model')setPlaying(false)},[activeTab])
   const from = Math.max(0, Math.min(Math.floor(cursor / windowLength) * windowLength, duration - windowLength))
   const teaching=teachingCycle(cursor,resolved.rateBpm,teachingPattern)
   const teachingPlayback=teachingEnabled || (syncWithEcg && playing && !markers?.length)
@@ -366,7 +376,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
     : (language === 'es'
         ? 'El motor está calculando las medidas. La interpretación aparecerá al completar el análisis.'
         : 'The engine is calculating measurements. Interpretation will appear when analysis completes.')
-  function jumpToTab(tab: 'summary' | 'diagnosis' | 'context' | 'evidence' | 'report') {
+  function jumpToTab(tab: 'summary' | 'diagnosis' | 'context' | 'model' | 'evidence' | 'report') {
     setActiveTab(tab)
     requestAnimationFrame(() => tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
   }
@@ -381,7 +391,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
     <header className="viewer-header">
       <div className="viewer-header-main">
         <div className="viewer-header-meta"><Origin item={item}/></div>
-        <h1>{maskQuiz ? (language === 'es' ? 'Autoevaluación' : 'Self-assessment') : (item.title?.[language] ?? analysis.findings.find(f => f.id !== 'rate-range' && f.id !== 'axis-normal')?.label[language] ?? ui[language].review)}</h1>
+        <h1>{maskQuiz ? (es?'Autoevaluación':'Self-assessment') : item.title?.[language] ?? (es?'Revisión del ECG':'ECG review')}</h1>
         {intake && <p className="case-context"><strong>{ui[language].caseContext}</strong> · {ui[language].indications[intake.indication]} · {ui[language].settings[intake.setting]}</p>}
       </div>
       <div className="viewer-heading-actions">
@@ -407,6 +417,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
       </div>
       <button type="button" className="button button--primary" onClick={() => setQuizRevealed(true)}>{language === 'es' ? 'Revelar diagnóstico de referencia y perlas docentes' : 'Reveal reference diagnosis & teaching points'}</button>
     </section>}
+    <details className="teaching-reference" hidden={maskQuiz||(!studyMeta&&!item.educationalReference)}><summary>{es?"Referencia docente":"Teaching reference"}</summary>
     {studyMeta && (!quizMode || quizRevealed) && <section className="card educational-reference">
       {attempt && <p><strong>{language==="es"?"Mi lectura":"My interpretation"}</strong> · {attempt}</p>}<h2>{studyMeta.source.toUpperCase()} · {studyMeta.recordId}</h2>
       <p><strong><Terms>{studyMeta.title[language]}</Terms></strong></p>
@@ -415,11 +426,12 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
       <a href={studyMeta.sourceUrl} target="_blank" rel="noreferrer">{studyMeta.attribution[language]}</a>
     </section>}
     {item.educationalReference && !maskQuiz && <section className="card educational-reference"><h2>{language === 'es' ? 'Referencia docente de Wave-Maven' : 'Wave-Maven teaching reference'} · {item.educationalReference.caseId}</h2><p><strong><Terms>{item.educationalReference.diagnosis[language]}</Terms></strong></p><p>{language === 'es' ? 'Diagnóstico publicado por la fuente. Se muestra separado de las medidas y de la impresión calculadas por CardioEKG.' : 'Diagnosis published by the source. Displayed separately from CardioEKG measurements and computed impression.'}</p><a href={item.educationalReference.sourceUrl} target="_blank" rel="noreferrer">{item.educationalReference.attribution}</a></section>}
+    </details>
 
     <ClinicalDisclaimer language={language}/>
     <PythonStatus state={pythonState} language={language} compact/>
 
-    <section className="measurements-strip-wrap" aria-label={copy.measurements}>
+    {['summary','diagnosis'].includes(activeTab) && <section className="measurements-strip-wrap" aria-label={copy.measurements}>
       <div className="measurements measurements--strip">
         {measurements.map(metric => {
           const detail = analysis.measurements.find(m => m.key === metric.key)!
@@ -432,6 +444,10 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
             </div>
           </div>
         })}
+        <div className="card measure"><div><span>QTc · Fridericia</span>
+          <strong>{reading?.qtcMs!=null ? <>{reading.qtcMs} <small>ms</small></> : '—'}</strong>
+          <span>{reading?.qtcMs!=null?(es?'Calculado':'Calculated'):(es?'Sin estimación':'Unavailable')}</span>
+        </div></div>
       </div>
       {resolved.axisDeg === null && comparison.requiresConfirmation && (!item.captureProvenance || item.captureProvenance.commonCalibration) && (
         <div className="axis-comparison">
@@ -439,7 +455,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
           <label><input type="checkbox" checked={axisConfirmed} onChange={e => setAxisConfirmed(e.target.checked)}/>{language === 'es' ? 'Confirmo que I y aVF pertenecen al mismo ECG, tienen la misma calibración y contienen latidos comparables.' : 'I confirm that I and aVF belong to the same ECG, have the same calibration and contain comparable beats.'}</label>
         </div>
       )}
-    </section>
+    </section>}
 
     <nav hidden={maskQuiz} style={maskQuiz?{display:"none"}:undefined} className="viewer-tabs" ref={tabsRef} role="tablist" aria-label={language === 'es' ? 'Secciones del visor ECG' : 'ECG viewer sections'}>
       <button type="button" role="tab" aria-selected={activeTab === 'summary'} onClick={() => setActiveTab('summary')}>
@@ -450,11 +466,12 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
         {competingCount > 0 && <span className="tab-badge">{competingCount}</span>}
       </button>
       <button type="button" role="tab" aria-selected={activeTab === 'context'} onClick={() => setActiveTab('context')}>
-        <span>{language === 'es' ? 'Historia y 3D' : 'History & 3D'}</span>
+        <span>{language === 'es' ? 'Historia clínica' : 'History'}</span>
         {contextCount > 0 && <span className="tab-badge">{contextCount}</span>}
       </button>
+      <button type="button" role="tab" aria-selected={activeTab==='model'} onClick={()=>setActiveTab('model')}>{es?'Corazón 3D':'3D Heart'}</button>
       <button type="button" role="tab" aria-selected={activeTab === 'evidence'} onClick={() => setActiveTab('evidence')}>
-        <span>{localMode ? (language === 'es' ? 'Resumen del ECG' : 'ECG summary') : (language === 'es' ? 'Resumen OpenEvidence' : 'OpenEvidence summary')}</span>
+        <span>OpenEvidence</span>
         {!localMode && externalEvidence?.text.trim() && <span className="tab-badge is-done">✓</span>}
       </button>
       <button type="button" role="tab" aria-selected={activeTab === 'report'} onClick={() => setActiveTab('report')}>
@@ -464,29 +481,9 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
 
     {activeTab === 'summary' && (
       <div className="viewer-tabpanel" role="tabpanel">
-        {!maskQuiz && <div className="viewer-hero-grid">
-          <ResultCard
-            result={analysis.presumptive}
-            conclusion={conclusionText}
-            confidence={analysis.confidence}
-            isPartial={analysis.systematic?.level === 'partial'}
-            ready={pythonState.status === 'ready'}
-            language={language}
-            onOpenDiagnosis={() => jumpToTab('diagnosis')}
-            onOpenContext={() => jumpToTab('context')}
-          />
-          {pythonState.status === 'ready' && <Management item={item} analysis={analysis}/>}
+        {!maskQuiz && critical.length>0 && <div className="reading priority-notes" role="alert">
+          {critical.map((s,i)=><p className="alert-line" key={i}><Terms>{s.text[language]}</Terms></p>)}
         </div>}
-
-        {!maskQuiz && <GlossarySearch/>}
-        {!maskQuiz && pythonState.result && <aside className="card math24">
-          <CrossCheck item={item} data={resolved} es={language==='es'}/>
-          <strong>{language==='es'?'Qué comprobar en el trazado':'Check on the tracing'}</strong>
-          <p>{language==='es'?'Referencia de ritmo':'Rhythm reference'} · {pythonState.result.quality.referenceLead} · {language==='es'?'P evaluable para PR en':'P evaluable for PR in'} {pythonState.result.quality.pDetectedLeads} {language==='es'?'derivaciones':'leads'}</p>
-          {pythonState.result.quality.irregular&&<p><Terms>{language==='es'?'Comprueba los RR y las ondas P. La irregularidad también puede deberse a extrasístoles, ruido o detecciones dobles.':'Verify RR and P waves. Ectopy, noise or double detections can also explain irregularity.'}</Terms></p>}
-          <p><Terms>{language==='es'?'Revisa PR, duración y forma del QRS en I, V1 y V6. Las pruebas detectaron omisiones de bloqueos AV y de rama. Una lectura automática sin alertas no los descarta.':'Check PR, QRS width and morphology in I, V1 and V6. Testing found missed AV and bundle branch blocks. An automated reading without alerts cannot exclude them.'}</Terms></p>
-        </aside>}
-        {!maskQuiz && pythonState.result && <FormulaReview data={resolved} regular={pythonState.result.quality.irregular===false && pythonState.result.derived.qtcFridericiaMs!=null} es={language==='es'}/>}
         <section className="card waveform-card" aria-label={copy.waveform}>
           <div className="card-head">
             <div className="section-title">
@@ -495,7 +492,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
             </div>
             <div className="plot-toolbar">
               <button type="button" className="button button--subtle plot-pill-toggle" aria-pressed={viewMode === 'grid'} onClick={() => setViewMode(v => v === 'single' ? 'grid' : 'single')}>
-                {viewMode === 'grid' ? (language === 'es' ? 'Derivación única' : 'Single lead') : (language === 'es' ? '12 derivaciones (4×3)' : '12 leads (4×3)')}
+                {viewMode === 'grid' ? (language === 'es' ? 'Derivación única' : 'Single lead') : (language === 'es' ? 'Multiderivación' : 'Multi-lead')}
               </button>
               <label className="plot-gain-label">
                 <span className="sr-only">{language === 'es' ? 'Ganancia vertical' : 'Vertical gain'}</span>
@@ -508,6 +505,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
               </label>
               {viewMode === 'single' && (
                 <>
+                  <label className="span-picker">{es?'Ventana':'Window'} <select value={span} onChange={e=>setSpan(+e.target.value)}>{[1,2.5,5,10].map(n=><option key={n} value={n} disabled={n>duration && n!==span}>{n} s</option>)}</select></label>
                   <button type="button" className="button button--subtle plot-pill-toggle" aria-pressed={showBounds} onClick={() => setShowBounds(v => !v)}>
                     {language === 'es' ? 'Límites P·QRS·T' : 'P·QRS·T bounds'}
                   </button>
@@ -544,20 +542,33 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
           )}
         </section>
 
-        <div style={maskQuiz?{display:"none"}:undefined} className="viewer-quick-links" aria-label={language === 'es' ? 'Accesos rápidos' : 'Quick navigation'}>
-          <button type="button" className="card viewer-quick-link" onClick={() => jumpToTab('diagnosis')}>
-            <strong>{language === 'es' ? 'Diagnóstico diferencial y escalas' : 'Differential diagnosis & scales'}</strong>
-            <span>{language === 'es' ? 'Criterios, lectura sistemática y las 12 derivaciones →' : 'Criteria, systematic reading and 12 leads →'}</span>
-          </button>
-          <button type="button" className="card viewer-quick-link" onClick={() => jumpToTab('context')}>
-            <strong>{language === 'es' ? 'Historia clínica y Corazón 3D' : 'Clinical history & 3D Heart'}</strong>
-            <span>{language === 'es' ? 'Síntomas, fármacos, electrolitos y activación 3D →' : 'Symptoms, medications, electrolytes and 3D activation →'}</span>
-          </button>
-          <button type="button" className="card viewer-quick-link" onClick={() => jumpToTab('evidence')}>
-            <strong>{localMode ? (language === 'es' ? 'Resumen del ECG' : 'ECG summary') : (language === 'es' ? 'Resumen OpenEvidence' : 'OpenEvidence summary')}</strong>
-            <span>{localMode ? (language === 'es' ? 'Resumen desidentificado local sin envío externo →' : 'Local de-identified summary without cloud upload →') : (language === 'es' ? 'Prompt listo para copiar y consulta externa →' : 'Ready-to-copy prompt and external consultation →')}</span>
-          </button>
-        </div>
+        {!maskQuiz && ready && <section className="reading" aria-label={es?'Lectura orientativa':'Preliminary reading'}>
+          <header><strong>{es?'Lectura orientativa':'Preliminary reading'}</strong>
+            <span>{evaluated.length}/12 {es?'derivaciones evaluadas':'leads evaluated'}</span>
+            <button type="button" onClick={()=>jumpToTab('diagnosis')}>{es?'Ver criterios':'Review criteria'} →</button>
+          </header>
+
+          {unavailable.length>0 && <p>{es?'Sin evaluar':'Not assessed'} · {unavailable.join(', ')}</p>}
+          {reading ? <div className="reading-columns">{reading.sections.filter(s=>['rhythm','qrs','st-t'].includes(s.id)).map(section=>{
+            const statements=section.statements.filter(s=>!s.urgent).sort((a,b)=>Number(['normal','context'].includes(a.status))-Number(['normal','context'].includes(b.status)))
+            if(!statements.length)return null
+            const line=(s:typeof statements[number])=><div><Terms>{s.text[language]}</Terms>{s.leads?.map(l=>item.traces[l]&&<button key={l} type="button" onClick={()=>{changeLead(l);setLongSelected(false);setViewMode('single');document.querySelector('.waveform-card')?.scrollIntoView({block:'start'})}}>{l}</button>)}</div>
+            return <article key={section.id}><h3>{section.title[language]}</h3>{line(statements[0])}
+              {statements.length>1&&<details><summary>{es?'Ver más':'More'} ({statements.length-1})</summary>{statements.slice(1).map((s,i)=><Fragment key={i}>{line(s)}</Fragment>)}</details>}
+            </article>
+          })}</div>:<p><Terms>{analysis.impression[language]}</Terms></p>}
+          {!!(analysis.warnings.length+analysis.limitations.length)&&<details><summary>{es?'Advertencias y límites del registro':'Warnings and limitations'}</summary>{[...analysis.warnings,...analysis.limitations].map((x,i)=><p key={i}><Terms>{x[language]}</Terms></p>)}</details>}
+        </section>}
+        {!maskQuiz && <details className="reading-extra"><summary>{es?'Fórmulas y comprobación de medidas':'Formulas and measurement checks'}</summary>
+        {!maskQuiz && pythonState.result && <aside className="card math24">
+          <CrossCheck item={item} data={resolved} es={language==='es'}/>
+          <strong>{language==='es'?'Qué comprobar en el trazado':'Check on the tracing'}</strong>
+          <p>{language==='es'?'Referencia de ritmo':'Rhythm reference'} · {pythonState.result.quality.referenceLead} · {language==='es'?'P evaluable para PR en':'P evaluable for PR in'} {pythonState.result.quality.pDetectedLeads} {language==='es'?'derivaciones':'leads'}</p>
+          {pythonState.result.quality.irregular&&<p><Terms>{language==='es'?'Comprueba los RR y las ondas P. La irregularidad también puede deberse a extrasístoles, ruido o detecciones dobles.':'Verify RR and P waves. Ectopy, noise or double detections can also explain irregularity.'}</Terms></p>}
+        </aside>}
+        {!maskQuiz && pythonState.result && <FormulaReview data={resolved} regular={pythonState.result.quality.irregular===false && pythonState.result.derived.qtcFridericiaMs!=null} es={language==='es'}/>}
+        </details>}
+        {!maskQuiz && <GlossarySearch/>}
       </div>
     )}
 
@@ -567,6 +578,19 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
           <p className="card tab-pending" role="status">{language === 'es' ? 'El motor está calculando las medidas. El análisis diferencial y las escalas aparecerán al completarse.' : 'The engine is calculating measurements. Differential analysis and scales will appear when complete.'}</p>
         ) : (
           <div className="viewer-diagnosis-stack">
+        {!maskQuiz && <div className="viewer-hero-grid">
+          <ResultCard
+            result={analysis.presumptive}
+            conclusion={conclusionText}
+            confidence={analysis.confidence}
+            isPartial={analysis.systematic?.level === 'partial'}
+            ready={pythonState.status === 'ready'}
+            language={language}
+            onOpenDiagnosis={() => document.querySelector('.viewer-differential-slot')?.scrollIntoView({block:'nearest'})}
+            onOpenContext={() => jumpToTab('context')}
+          />
+          {pythonState.status === 'ready' && <Management item={item} analysis={analysis}/>}
+        </div>}
             <GlossarySearch/>
             <AnalysisPanel
               analysis={analysis}
@@ -592,10 +616,13 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
 
     {activeTab === 'context' && (
       <div className="viewer-tabpanel" role="tabpanel">
-        <div className="viewer-context-grid">
+
           <div id="viewer-clinical-context" className="review-context">
             <ClinicalContextForm value={context} onChange={setContext} language={language}/>
           </div>
+      </div>)}
+    {activeTab==='model' && (<div className="viewer-tabpanel model-room" role="tabpanel">
+        <div className="model-column">
           <section className="card heart-card" aria-label={copy.conductionModel}>
             <div className="heart-head">
               <div className="section-title"><div><h2>{ui[language].heart}</h2><p>{ui[language].reference}</p></div></div>
@@ -666,6 +693,8 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
     )}
     {pythonState.status === 'ready' && (activeTab === 'evidence'||visitedEvidence) && (
       <div className="viewer-tabpanel viewer-evidence-stack" style={{display:activeTab==='evidence'?undefined:'none'}} role="tabpanel">
+
+        <Evidence enableExternal={enableExternal} key={item.id} localMode={localMode} analysis={analysis} context={context} externalEvidence={externalEvidence} onExternalEvidence={setExternalEvidence} recordingContext={recordingContext}/>
         {!localMode && <section className="card compare24">
         <h2>{language==='es'?'Comparar lecturas':'Compare readings'}</h2>
         <p>{language==='es'?'Revisa primero los datos sin revelar la hipótesis local. Contrasta después cada respuesta con las derivaciones y las fuentes. El acuerdo entre modelos no confirma un diagnóstico.':'Review data without the local hypothesis first. Check each answer against the leads and sources. Agreement does not confirm a diagnosis.'}</p>
@@ -673,7 +702,6 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
         {Object.entries({...reviews,...(externalEvidence?.text?{OpenEvidence:externalEvidence.text}:{})}).map(([model,text])=><details key={model}><summary>{model}</summary><p style={{whiteSpace:'pre-wrap'}}><Terms>{text}</Terms></p></details>)}
         <textarea rows={3} placeholder={language==='es'?'Anota discrepancias, datos faltantes y referencias por comprobar…':'Note discrepancies, missing data and sources to check…'} aria-label={language==='es'?'Notas de contraste':'Comparison notes'}/>
         </section>}
-        <Evidence key={item.id} localMode={localMode} analysis={analysis} context={context} externalEvidence={externalEvidence} onExternalEvidence={setExternalEvidence} recordingContext={recordingContext}/>
         {!localMode && (
           <LazyErrorBoundary language={language} onHome={onHome} resetKey={item.id}>
             <Suspense fallback={null}>
@@ -896,7 +924,7 @@ function App() {
       </div>}
       {page === 'library' && <Library select={openCase} onWaveAnalyze={sample => openExpressCapture({ sample, forceNew: true })} onWaveExternalBridge={entry => { window.open(entry.launchUrl, '_blank', 'noopener,noreferrer'); openExpressCapture({ bridge: entry, forceNew: true }); }} onHome={() => navigate('home')}/>}
       {page === 'viewer' && item && (
-        <Viewer key={generation + item.id} item={item} localMode={localMode} quizMode={viewerMeta?.quizMode} studyMeta={viewerMeta?.studyMeta} snapshot={viewerSnapshot.current?.key===`${generation}:${item.id}`?viewerSnapshot.current.state:undefined} onSnapshot={value=>{viewerSnapshot.current={key:`${generation}:${item.id}`,state:value}}} intake={caseIntake} openLibrary={() => navigate('library')} onHome={() => navigate('home')} onDiscard={item.origin === 'research' ? discardCase : undefined}/>
+        <Viewer enableExternal={()=>setLocalMode(false)} key={generation + item.id} item={item} localMode={localMode} quizMode={viewerMeta?.quizMode} studyMeta={viewerMeta?.studyMeta} snapshot={viewerSnapshot.current?.key===`${generation}:${item.id}`?viewerSnapshot.current.state:undefined} onSnapshot={value=>{viewerSnapshot.current={key:`${generation}:${item.id}`,state:value}}} intake={caseIntake} openLibrary={() => navigate('library')} onHome={() => navigate('home')} onDiscard={item.origin === 'research' ? discardCase : undefined}/>
       )}
       {page === 'sources' && <Sources onHome={() => navigate('home')}/>}
     </main>

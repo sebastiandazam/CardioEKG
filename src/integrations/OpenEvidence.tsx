@@ -8,10 +8,10 @@ export function OpenEvidencePanel({
   value,
   onChange,
   prompt, comparison,
-  localMode = false,
+  localMode = false, enableExternal,
 }: {
   prompt?: string; comparison?: string;
-  localMode?: boolean;
+  localMode?: boolean; enableExternal?:()=>void;
   language: 'es' | 'en';
   value?: ExternalEvidenceNote;
   onChange?: (note: ExternalEvidenceNote | undefined) => void;
@@ -38,7 +38,7 @@ export function OpenEvidencePanel({
 
   function consult() {
     setOpen(true);
-    void copy();
+    if(localMode)enableExternal?.();
   }
 
   const newWindow = <a className="button button--subtle" href={openEvidenceUrl} target="_blank" rel="noopener noreferrer">
@@ -47,13 +47,17 @@ export function OpenEvidencePanel({
 
   return (
     <section className="card oe-card" aria-label={es ? 'Resumen del ECG' : 'ECG summary'}>
-      <h2>{localMode ? (es ? 'Resumen del ECG' : 'ECG summary') : (es ? 'Resumen OpenEvidence' : 'OpenEvidence summary')}</h2>
+      <h2>OpenEvidence</h2>
+      {localMode && enableExternal && <div className="oe-consent">
+        <p>{es?'El modo local mantiene desconectados los servicios externos. Al continuar se activa el modo conectado y se carga OpenEvidence. El ECG no se envía automáticamente.':'Local mode keeps external services offline. Continuing enables connected mode and loads OpenEvidence. No ECG is sent automatically.'}</p>
+        <button className="button button--primary" type="button" onClick={consult}>{es?'Activar modo conectado y abrir OpenEvidence':'Enable connected mode and open OpenEvidence'}</button>
+      </div>}
       {(prompt || !localMode) && <div className="oe-prompt-box">
          {!localMode && comparison && <label>{es?'Tipo de revisión':'Review type'}<select value={compare?'compare':'blind'} onChange={e=>{setCompare(e.target.value==='compare');setCopyStatus('idle')}}>
           <option value="blind">{es?'Primera lectura independiente · solo datos':'Independent reading · data only'}</option>
           <option value="compare">{es?'Contrastar con CardioEKG · incluye hipótesis':'Compare with CardioEKG · includes hypotheses'}</option></select></label>}
         <div className="oe-actions">
-          {!localMode && <button type="button" className="button button--primary" onClick={consult}>
+          {!localMode && !open && <button type="button" className="button button--primary" onClick={consult}>
             {es ? 'Consultar OpenEvidence aquí' : 'Consult OpenEvidence here'}
           </button>}
           {prompt && <button type="button" className={localMode ? 'button button--primary' : 'button button--subtle'} onClick={() => void copy()}>
@@ -64,7 +68,7 @@ export function OpenEvidencePanel({
         </div>
         {prompt && <label>
           {es ? 'Prompt preparado' : 'Prepared prompt'}
-          <textarea readOnly rows={6} value={prompt} onFocus={event => event.currentTarget.select()} />
+          <textarea readOnly rows={open?2:5} value={prompt} onFocus={event => event.currentTarget.select()} />
         </label>}
         {!localMode && <p className="prompt-sharing-note">{es ? 'Revisa el texto antes de pegarlo en OpenEvidence. Usa solo ejemplos autorizados sin datos identificables.' : 'Review the text before pasting it into OpenEvidence. Use authorized examples without identifiable data.'}</p>}
       </div>}

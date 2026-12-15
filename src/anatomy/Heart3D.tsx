@@ -313,6 +313,39 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
     renderer.current.draw(camera, layer,clip)
   }, [camera, aspect, viewport, gap, meshes, selected, view, finding, phase, progress, playing, activation, clip, isolate, contextOpacity])
 
+  const [orbit,setOrbit]=useState(false)
+  const motion=useRef(0)
+  function stopMotion(){
+    setOrbit(false)
+    cancelAnimationFrame(motion.current)
+  }
+  useEffect(()=>{
+    if(view==='axis')setOrbit(false)
+    if(!orbit||view==='axis')return
+    let last=performance.now()
+    function turn(now:number){
+      const step=Math.min(50,now-last)*0.00036
+      last=now
+      setCamera(c=>({...c,yaw:c.yaw+step}))
+      motion.current=requestAnimationFrame(turn)
+    }
+    motion.current=requestAnimationFrame(turn)
+    return ()=>cancelAnimationFrame(motion.current)
+  },[orbit,view])
+  useEffect(()=>()=>cancelAnimationFrame(motion.current),[])
+  function orient(target:Camera){
+    stopMotion()
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){setCamera(target);return}
+    const start=performance.now()
+    const delta=target.yaw-camera.yaw
+    const arc=Math.atan2(Math.sin(delta),Math.cos(delta))
+    function move(now:number){
+      const t=1-Math.pow(1-Math.min(1,Math.max(0,(now-start)/480)),3)
+      setCamera({yaw:camera.yaw+arc*t,pitch:camera.pitch+(target.pitch-camera.pitch)*t,zoom:camera.zoom+(target.zoom-camera.zoom)*t})
+      if(t<1)motion.current=requestAnimationFrame(move)
+    }
+    motion.current=requestAnimationFrame(move)
+  }
   function rotate(yaw: number, pitch: number) {
     setCamera(current => ({
       ...current,
@@ -321,9 +354,11 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
     }))
   }
   function zoom(change: number) {
+    if(!orbit)stopMotion()
     setCamera(current => ({ ...current, zoom: Math.min(1.75, Math.max(0.66, current.zoom + change)) }))
   }
   function key(event: KeyboardEvent<HTMLCanvasElement>) {
+    stopMotion()
     const directions: Record<string, [number, number]> = { ArrowLeft: [-0.13, 0], ArrowRight: [0.13, 0], ArrowUp: [0, -0.13], ArrowDown: [0, 0.13] }
     if (directions[event.key]) rotate(...directions[event.key])
     else if (event.key === '+' || event.key === '=') zoom(0.12)
@@ -348,7 +383,7 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
       {view!=='axis' && interactive && <button type="button" aria-pressed={labels} onClick={()=>setLabels(v=>!v)}>{es?'Etiquetas':'Labels'}</button>}
     </div>
     <div className="heart3d-tabs" role="group" aria-label={copy.layer}>
-      {views.map((mode, index) => <button key={mode} type="button" aria-pressed={view === mode} onClick={() => { setView(mode); setSelected(''); setIsolate(false) }}>{copy.modes[index]}</button>)}
+      {views.map((mode, index) => <button key={mode} type="button" aria-pressed={view === mode} onClick={() => { stopMotion(); setView(mode); setSelected(''); setIsolate(false) }}>{copy.modes[index]}</button>)}
     </div>
     {view !== 'axis' && <label className="heart3d-picker">{language==='es'?'Atlas anatómico':'Anatomical atlas'}
       <select value={anatomySource} disabled={loading} onChange={e=>{void loadAtlas(e.target.value as 'hra'|'atlas')}}><option value="atlas">{language==='es'?'Heart Atlas · modelo principal':'Heart Atlas · main model'}</option><option value="hra">{language==='es'?'HRA · miocardio, tabique y válvulas':'HRA · myocardium, septum and valves'}</option></select>
@@ -358,6 +393,7 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
         ref={canvasRef} hidden={view === 'axis' || !interactive} tabIndex={interactive && view !== 'axis' ? 0 : -1}
         aria-label={copy.label} onKeyDown={key}
         onPointerDown={event => {
+          stopMotion()
           if (event.button !== 0) return
           tap.current=[event.clientX,event.clientY]
           drag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY }
@@ -415,9 +451,12 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
     </div>}
     {view !== 'axis' && interactive && <div className="heart3d-camera" role="group" aria-label={language === 'es' ? 'Orientación y zoom' : 'Orientation and zoom'}>
       <div className="heart3d-angles">
-        <button type="button" onClick={() => setCamera(home)}>{copy.anterior}</button>
-        <button type="button" onClick={() => setCamera({ ...home, yaw: Math.PI })}>{copy.posterior}</button>
-        <button type="button" onClick={() => setCamera({ ...home, yaw: Math.PI / 2 })}>{copy.left}</button>
+        <button type="button" aria-pressed={orbit} onClick={()=>{stopMotion();setOrbit(!orbit)}}>{orbit?(es?'Pausar giro':'Stop orbit'):(es?'Girar 360°':'Orbit 360°')}</button>
+        <button type="button" onClick={()=>orient({...home,yaw:-Math.PI/2})}>{es?'Derecha':'Right'}</button>
+        <button type="button" onClick={()=>orient({...home,pitch:0.95})}>{es?'Oblicua':'Oblique'}</button>
+        <button type="button" onClick={() => orient(home)}>{copy.anterior}</button>
+        <button type="button" onClick={() => orient({ ...home, yaw: Math.PI })}>{copy.posterior}</button>
+        <button type="button" onClick={() => orient({ ...home, yaw: Math.PI / 2 })}>{copy.left}</button>
       </div>
       <div className="heart3d-zoom">
         <button type="button" aria-label={copy.farther} onClick={() => zoom(-0.15)}>−</button>
