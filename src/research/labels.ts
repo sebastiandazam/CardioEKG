@@ -213,7 +213,7 @@ export type PrintedCalibration = {
 export function readPrintedCalibration(text: string): PrintedCalibration {
   // Do not collapse mixed-gain printouts to the first value on the sheet.
   // Require explicit units. Decimal values must never match a suffix digit.
-  const normalized = text.normalize('NFKC').toLowerCase().replace(/[⁄∕]/g, '/');
+  const normalized = text.normalize('NFKC').toLowerCase().replace(/[⁄∕]/g, '/').replace(/(m\s*m)\s*[-'’‘/]+\s*(?=s\b|m\s*v)/g, '$1/').replace(/(mm\s*\/\s*mv)v\b/g,'$1');
   const speeds = new Set<number>(), gains = new Set<number>();
   for (const m of normalized.matchAll(/(?<![\d.,+-])(\d+(?:[.,]\d+)?)\s*m\s*m\s*\/?\s*(m\s*[vw]|rn\s*[vw]|ay|s(?:ec(?:onds?)?|eg(?:undos?)?)?|aec|5)(?![\da-z])/g)) {
     const value = Number(m[1].replace(',', '.'));

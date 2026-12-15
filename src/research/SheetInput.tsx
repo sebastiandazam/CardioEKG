@@ -37,6 +37,7 @@ export interface SheetSource {
   layoutInferred?: boolean;
   /** Speed and gain read from the printed text by OCR, if any. */
   printedCalibration?: import('./labels').PrintedCalibration;
+  visualOnly?: boolean;
   speedEdited?: boolean;
   gainEdited?: boolean;
   includeLong: boolean;
@@ -124,14 +125,14 @@ export function SheetInput({ language, source, onChange, initialDocument, onDigi
       };
       emit(initial);
       setBusy(false);
-      if (!detection.paper) { emit({ ...initial, ocrStatus: 'failed' }); return; }
+      const scanArea = detection.paper ?? {left:0,top:0,right:100,bottom:100};
       try {
-        const { hits, calibration } = await recognizeLeadLabels(file, control.signal, progress => {
+        const { hits, calibration, visualOnly } = await recognizeLeadLabels(file, control.signal, progress => {
           if (!control.signal.aborted && currentSource.current?.fingerprint === fingerprint && currentSource.current.ocrStatus === 'working') emit({ ...currentSource.current, ocrProgress: progress });
-        }, detection.paper);
+        }, scanArea);
         if (control.signal.aborted || currentSource.current?.fingerprint !== fingerprint || currentSource.current.ocrStatus !== 'working') return;
         // Labels re-anchor the regions on the bands read from the sheet; without bands, only identities are swapped.
-        const paper = detection.paper;
+        const paper = scanArea;
         const structured = detection.structure && detection.structure.bands.length
           ? cropsFromStructure(detection.structure, format, hits.map(hit => ({ ...hit, ...toPaperLocal(hit, paper) })), recallLayout(detection.structure, format === 'auto' ? detection.layout : format))
           : null;
@@ -156,7 +157,7 @@ export function SheetInput({ language, source, onChange, initialDocument, onDigi
             }
           : applyLeadLabels(crops, hits);
         // Printed "25 mm/s, 10 mm/mV" sets speed and gain unless the user already chose them for this file.
-        emit({ ...currentSource.current, ...refined, ...(calibration.speed && !previous && !currentSource.current.speedEdited ? { speed: calibration.speed } : {}), ...(calibration.gain && !previous && !currentSource.current.gainEdited ? { gain: calibration.gain } : {}), printedCalibration: calibration, confirmed: {}, ocrStatus: 'ready', ocrProgress: 1, revision: ++revision.current });
+        emit({ ...currentSource.current, ...refined, ...(calibration.speed && !previous && !currentSource.current.speedEdited ? { speed: calibration.speed } : {}), ...(calibration.gain && !previous && !currentSource.current.gainEdited ? { gain: calibration.gain } : {}), printedCalibration: calibration, visualOnly, confirmed: {}, ocrStatus: 'ready', ocrProgress: 1, revision: ++revision.current });
       } catch {
         if (!control.signal.aborted && currentSource.current?.fingerprint === fingerprint && currentSource.current.ocrStatus === 'working') emit({ ...currentSource.current, ocrStatus: 'failed' });
       }

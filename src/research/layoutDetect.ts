@@ -169,6 +169,12 @@ export function traceMask(rgba: Uint8ClampedArray, width: number, height: number
       if (bg - effLum[p] >= th) mask[p] = 1;
     }
   }
+  // Suppress pale, broken grey rules even where the tile threshold
+  // changes along their length. Retain darker crossing signal pixels.
+  const rowPaper=new Uint32Array(height),colPaper=new Uint32Array(width)
+  for(let p=0;p<n;p++)if(!gridMask[p]&&effLum[p]>115&&effLum[p]<219){rowPaper[Math.floor(p/width)]++;colPaper[p%width]++}
+  const ruled=rowPaper.filter(v=>v>.58*width).length>=6&&colPaper.filter(v=>v>.58*height).length>=6
+  for(let p=0;p<n;p++)if(ruled && (effLum[p]>175 || (effLum[p]>92 && (rowPaper[Math.floor(p/width)]>.58*width||colPaper[p%width]>.58*height))))mask[p]=0
   // Remove straight rules (dark grid lines, frames). A rule is one unbroken run across most of the
   // page; a tracing baseline is broken by every complex, so it survives.
   const longestRun = (length: number, at: (k: number) => number) => {
@@ -254,7 +260,7 @@ function findPulse(mask: Uint8Array, width: number, y0: number, y1: number, star
     const rise = verticalRun(mask, width, a, y0, y1);
     if (rise.length < minEdge) continue;
     const maxWidth = Math.round((end - start) * .04);
-    for (let b = a + 3; b <= Math.min(limit + maxWidth, a + maxWidth); b++) {
+    for (let b = a + Math.max(4,Math.round(width*.006)); b <= Math.min(limit + maxWidth, a + maxWidth); b++) {
       const fall = verticalRun(mask, width, b, y0, y1);
       if (fall.length < minEdge * .8 || Math.abs(fall.length - rise.length) > rise.length * .3) continue;
       // Flat top: the topmost ink between the edges stays within a few pixels of the edge tops.
@@ -498,7 +504,26 @@ export function inferLabelPolarity(bands: TraceBand[], hits: LabelHit[]): LabelP
   return belowScore > aboveScore ? 'below' : 'above';
 }
 
+// Augmented leads move to column one in 2x6. V4–6 move from the
+// fourth column to the second. Cross-check distinct printed labels.
+export function columnVote(hits:LabelHit[]):SheetLayout|null {
+  const two=new Set<Lead>(),four=new Set<Lead>()
+  for(const hit of hits){
+    if(hit.lead.startsWith('a')){
+      if(hit.left<16)two.add(hit.lead)
+      else if(hit.left>19&&hit.left<42)four.add(hit.lead)
+    }else if(/^V[456]$/.test(hit.lead)){
+      if(hit.left>39&&hit.left<62)two.add(hit.lead)
+      else if(hit.left>65&&hit.left<90)four.add(hit.lead)
+    }
+  }
+  if(two.size>=3&&!four.size)return '2x6'
+  if(four.size>=3&&!two.size)return '4x3'
+  return null
+}
+
 export function inferLayout(bands: TraceBand[], hits: LabelHit[] = []): SheetLayout | null {
+  const vote=columnVote(hits); if(vote)return vote;
   // Printed labels decide first: aVR/aVL/aVF sharing a band with I/II/III means 4x3; V1/V2/V3 with I/II/III without aVR/aVL/aVF means 2x6.
   const polarity = inferLabelPolarity(bands, hits);
   const bandOf = (hit: LabelHit) => bandIndexForLabel(bands, hit, polarity);
@@ -713,7 +738,12 @@ export interface LearnedPlacement {
 export function cropsFromStructure(structure: SheetStructure, requested: LayoutChoice, hits: LabelHit[] = [], learned?: LearnedPlacement | null): StructuredCrops | null {
   const initialInferred = requested === 'auto' ? (inferLayout(structure.bands, hits) ?? learned?.layout ?? null) : requested;
   const provisionalLayout: SheetLayout = initialInferred ?? '4x3';
-  const reconciled = hits.length ? reconcileStructureWithLabels(structure, hits, provisionalLayout) : structure;
+  // Do not insert a phantom first row merely because the heading
+  // sits above a complete set of evenly spaced measured baselines.
+  const rowCount=layoutRows[provisionalLayout].length
+  const steps=structure.bands.slice(1).map((b,i)=>b.core-structure.bands[i].core)
+  const complete=structure.bands.length===rowCount&&Math.min(...steps)>.65*Math.max(...steps)
+  const reconciled = hits.length && !complete ? reconcileStructureWithLabels(structure, hits, provisionalLayout) : structure;
   const { bands } = reconciled;
   const labelPolarity = inferLabelPolarity(bands, hits);
   const inferred = requested === 'auto' ? (inferLayout(bands, hits) ?? learned?.layout ?? null) : requested;
@@ -726,10 +756,21 @@ export function cropsFromStructure(structure: SheetStructure, requested: LayoutC
   const sources = {} as Record<CaptureLead, LeadSource>;
   const evidence: LabelEvidence = {};
   const margin = .25;
-  const box = (band: TraceBand, from: number, to: number): Crop => snapBoxToWaveform({
+  const box = (band: TraceBand, from: number, to: number): Crop => {
+    const i=bands.indexOf(band)
+    const above=bands[i-1],below=bands[i+1]
+    const limitTop=above?Math.max(above.bottom+.3,(above.core+band.core)/2):0
+    const limitBottom=below?Math.min(below.top-.3,(band.core+below.core)/2):100
+    // Preserve the actual waveform. Grow only into unused paper, without
+    // stretching the raster or borrowing ink from a neighbouring row.
+    const half=(band.bottom-band.top+.6)*structure.height<5000?2800/structure.height:0
+    const top=Math.min(band.top-.3,Math.max(limitTop,band.core-half))
+    const bottom=Math.max(band.bottom+.3,Math.min(limitBottom,band.core+half))
+    return snapBoxToWaveform({
     left: Math.max(0, from + margin), right: Math.min(100, to - margin),
-    top: Math.max(0, band.top - .3), bottom: Math.min(100, band.bottom + .3),
-  }, bands, band);
+    top: Math.max(0, top), bottom: Math.min(100, bottom),
+    }, bands, band);
+  }
   // Main rows are the first bands; extra bands below are rhythm strips.
   const main = bands.slice(0, grid.length), rhythm = bands.slice(grid.length);
   const useLearned = learned && learned.layout === layout && learned.bandCount === bands.length ? learned : null;

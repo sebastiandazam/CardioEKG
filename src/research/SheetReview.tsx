@@ -153,7 +153,13 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
     setMode('move');
   }
 
-  const canAdvance = regionsVisible && (!scaleConflict || checkedScale)
+  const missingScale=!printed?.speed||!printed?.gain
+  const pending=enabledVisible.filter(lead=>!source.confirmed[lead]&&
+    (source.evidence[lead]?.method!=='ocr'||(source.evidence[lead]?.confidence??0)<65||source.layoutAmbiguous||conflicts.some(pair=>pair.includes(lead))))
+  const [reviewed,setReviewed]=useState(false)
+  useEffect(()=>setReviewed(false),[source.fingerprint,source.revision,source.includeLong,source.disabledLeads,source.crops])
+  const canAdvance = regionsVisible && ((!scaleConflict && !missingScale) || checkedScale)
+    && (!pending.length||reviewed)
     && (enabledLeads.length > 0 || enabledLong)
     && source.ocrStatus !== 'working'
     && (bulkConfirmation || (confirmedEnabled === enabledLeads.length && (!enabledLong || Boolean(source.confirmed['II-long']))));
@@ -342,12 +348,22 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
       <div className="ecg-sidebar-top">
         <h3>{es ? 'Derivaciones' : 'Leads'} <span>{confirmedEnabled}/{enabledLeads.length}</span></h3>
         <p role="status" className="ecg-r-muted">{source.ocrStatus === 'working'
-          ? (es ? 'Leyendo etiquetas con IA local… ' : 'Reading labels with local AI… ') + Math.round(source.ocrProgress * 100) + '%'
+          ? (es ? 'Separando texto y trazado… ' : 'Separating labels and traces… ') + Math.round(source.ocrProgress * 100) + '%'
           : source.ocrStatus === 'failed' ? (es ? 'No se pudieron leer las etiquetas. Las zonas por posición siguen disponibles.' : 'Could not read labels. Positional suggestions remain available.')
             : (es ? 'Etiquetas leídas: ' : 'Labels read: ') + leads.filter(lead => source.evidence[lead]?.method === 'ocr').length + '/12'}</p>
         {source.ocrStatus === 'working' && <button type="button" className="ecg-r-quiet" onClick={() => onChange({ ...source, ocrStatus: 'failed' })}>
           {es ? 'Continuar sin leer las etiquetas' : 'Continue without reading labels'}
         </button>}
+        {source.ocrStatus !== 'working' && regionsVisible && <div className="reading-review">
+          {source.visualOnly && <p>{es?'El reconocimiento de texto no terminó. Solo se compararon las formas de los rótulos.':'Text recognition did not finish. Only label shapes were compared.'}</p>}
+          {pending.length>0 && <>
+            <strong>{es?'Verifica estas zonas en el original':'Check these regions against the original'}</strong>
+            <p>{es?'Etiqueta ausente, dudosa o zona ambigua. Toca una derivación para revisar su recorte.':'Missing or uncertain label or ambiguous region. Select a lead to inspect its crop.'}</p>
+            <div className="reading-pending">{pending.map(l=><button key={l} type="button" aria-pressed={active===l} onClick={()=>onSelect(l)}>{leadName(l,language)}</button>)}</div>
+            {bulkConfirmation && <label><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/> {es?'Comparé estas zonas con las etiquetas originales':'I checked these regions against the original labels'}</label>}
+          </>}
+          {missingScale&&!scaleConflict&&<label><input type="checkbox" checked={checkedScale} onChange={e=>setCheckedScale(e.target.checked)}/> {es?'Falta información de escala. Verifiqué en el original':'Missing scale information. I verified on the original'} · {source.speed} mm/s · {source.gain} mm/mV</label>}
+        </div>}
         {source.ocrStatus !== 'working' && scaleConflict && <div className="ecg-r-error">
           <p role="status">{es
             ? 'Las escalas detectadas difieren o no son compatibles. Revisa el pulso, la velocidad y la ganancia en el original. Si cambian entre derivaciones, corrige cada una en Opciones avanzadas.'
@@ -440,7 +456,7 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
 
         <label className="ecg-r-check"><input type="checkbox" checked={source.includeLong} disabled={source.ocrStatus === 'working' || !regionsVisible} onChange={e => { onChange({ ...source, includeLong: e.target.checked, confirmed: { ...source.confirmed, 'II-long': false } }); if (!e.target.checked && active === 'II-long') onSelect('I'); }} />{es ? 'Incluir tira larga de II (solo si existe una zona independiente)' : 'Include long lead II (only if a separate region exists)'}</label>
 
-        <label className="ecg-r-check"><input type="checkbox" checked={bulkConfirmation} onChange={e => setBulkConfirmation(e.target.checked)} />{es ? 'Aceptar todas las zonas con un solo botón' : 'Accept all regions with one button'}</label>
+        <label className="ecg-r-check"><input type="checkbox" checked={bulkConfirmation} onChange={e => {setReviewed(false);setBulkConfirmation(e.target.checked)}} />{es ? 'Aceptar todas las zonas con un solo botón' : 'Accept all regions with one button'}</label>
 
         <button type="button" className="ecg-r-quiet" onClick={() => { forgetLearnedLayouts(); setForgotten(true); }}>{es ? 'Olvidar zonas aprendidas en este navegador' : 'Forget regions learned in this browser'}</button>
         {forgotten && <p className="ecg-r-muted" role="status">{es ? 'Zonas aprendidas borradas.' : 'Learned regions erased.'}</p>}

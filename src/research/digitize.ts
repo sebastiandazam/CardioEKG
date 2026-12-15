@@ -220,6 +220,36 @@ function photoProfiles(rgba: Uint8ClampedArray, width: number, height: number) {
           (lightRows[y] > .20 || lightColumns[x] > .20)) ink[p] = 0;
     }
   }
+  // A washed-out tracing or green pen may be invisible on a max-channel
+  // plane. Rebuild only the stroke plane, never the scale measurements.
+  const supported=new Uint8Array(width)
+  for(let p=0;p<ink.length;p++)if(ink[p]>.24)supported[p%width]=1
+  if(supported.reduce((a,b)=>a+b,0)<.7*width){
+    const chromaticPaper=rows.some(v=>v>.065)&&columns.some(v=>v>.065)
+    const alternate=new Float32Array(ink.length)
+    let covered=0,area=0
+    for(let x=0;x<width;x++){
+      let count=0
+      for(let y=0;y<height;y++){
+        const p=y*width+x,r=rgba[4*p],g=rgba[4*p+1],b=rgba[4*p+2]
+        const gray=Math.max(r,g,b)-Math.min(r,g,b)<16
+        const green=g-r>45&&g-b>30&&r<110
+        const isolated=chromaticPaper||(lightRows[y]<.18&&lightColumns[x]<.18)
+        const shade=green ? .299*r+.587*g+.114*b:Math.max(r,g,b)
+        const v=(green||gray&&isolated)?Math.min(1.5,Math.max(0,(211-shade)/11)):0
+        alternate[p]=Math.max(ink[p],v)
+        if(alternate[p]>.24)count++
+      }
+      area+=count
+      if(count>0)covered++
+    }
+    // Reject dense texture and don't fill blank intervals.
+    if(covered>=.84*width&&area<.17*ink.length){
+      ink.set(alternate)
+      // On coloured paper a grey vertical stroke can be the actual peak.
+      if(chromaticPaper){grayRows.fill(0);grayColumns.fill(0)}
+    }
+  }
   return { ink, rows, columns, grayRows, grayColumns, lightRows, lightColumns };
 }
 

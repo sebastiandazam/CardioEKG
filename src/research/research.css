@@ -526,3 +526,9 @@
   .ecg-r-footer > button { flex: 1 1 100%; }
   .ecg-r-shell .ecg-r-fields { grid-template-columns: minmax(0, 1fr); }
 }
+
+.reading-review:not(:empty){margin:12px 0;padding:14px;border:1px solid #e5cbae;border-radius:12px;background:#fff8ef;color:#5b3528;font-size:.92rem;line-height:1.5}
+.reading-review label{display:block;margin-top:10px}
+.reading-pending{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.reading-pending button{border:1px solid #a76a57;border-radius:8px;padding:7px 12px;background:white;color:#732840;cursor:pointer}
+.reading-pending button[aria-pressed=true]{color:white;background:#822342}
