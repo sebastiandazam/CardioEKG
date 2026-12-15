@@ -67,3 +67,13 @@
 #root .med-ai .oe-frame-bar-actions>*{flex:1 1 auto}
 #root .med-ai .oe-frame-bar strong{font-size:1.05rem}
 #root .med-ai .oe-actions .button{padding:.7rem 1rem}
+#root .med-ai .oe-frame[hidden],#root .med-ai .oe-frame iframe[hidden]{display:none!important}
+#root .med-ai .oe-access{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.5rem 1rem;font-size:.93rem}
+#root .med-ai .oe-access label{display:flex;align-items:center;gap:.6rem;cursor:pointer;min-height:44px;font-weight:550}
+#root .med-ai .oe-access input{accent-color:var(--wine);width:1.1rem;height:1.1rem;flex:none}
+#root .med-ai .oe-access details{max-width:72ch;padding:0;background:none;border:0;box-shadow:none}
+#root .med-ai .oe-access summary{color:var(--wine);font-weight:600;padding:.65rem 1.5rem .65rem 0}
+#root .med-ai .oe-access p{font-size:.94rem;margin:.55rem 0;line-height:1.55}
+#root .med-ai textarea:focus{outline:2px solid var(--wine)}
+#root .med-ai .ai-stale{padding:.65rem 1rem;color:#6b3907;background:#fff2dc;font-size:.9rem}
+#root .med-ai .ai-bottom .oe-actions .button--primary{background:#921337;color:white}
