@@ -7,14 +7,19 @@ export const atlasUrl = '/anatomy/heart.glb'
 
 export const myocardiumUrl='/anatomy/heart-hra.glb';
 
-const tissue: Vector = [0.62, 0.22, 0.16]
+const tissue: Vector = [0.55, 0.18, 0.21]
 export function colorFor(id: string): Vector {
-  if (/node|bundle|purkinje|conduction|accessory/.test(id)) return [0.99, 0.71, 0.28]
-  if (/valve/.test(id)) return [0.91, 0.74, 0.60]
-  if (/cava|vein|pulmonary-trunk/.test(id)) return [0.40, 0.29, 0.40]
-  if (/aorta|coronary|artery/.test(id)) return [0.76, 0.27, 0.19]
-  if (/papillary/.test(id)) return [0.77, 0.36, 0.26]
-  if (/left/.test(id)) return [0.70, 0.27, 0.20]
+  if (/node|bundle|purkinje|conduction|accessory/.test(id)) return [1.0, 0.78, 0.24]
+  if (/valve/.test(id)) return [0.92, 0.86, 0.76]
+  if (/cava|pulmonary-trunk|pulmonary-artery/.test(id)) return [0.24, 0.38, 0.58]
+  if (/pulmonary-vein/.test(id)) return [0.70, 0.22, 0.25]
+  if (/vein/.test(id)) return [0.28, 0.38, 0.54]
+  if (/aorta/.test(id)) return [0.82, 0.17, 0.16]
+  if (/coronary|artery/.test(id)) return [0.90, 0.25, 0.20]
+  if (/papillary/.test(id)) return [0.76, 0.33, 0.27]
+  if (/left-ventricle/.test(id)) return [0.68, 0.18, 0.18]
+  if (/left-atrium|left/.test(id)) return [0.64, 0.21, 0.23]
+  if (/right/.test(id)) return [0.53, 0.18, 0.22]
   return tissue
 }
 

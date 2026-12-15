@@ -163,7 +163,7 @@ export function Heart3D({ language, finding, phase, progress, playing, axisDeg,a
   const [isolate,setIsolate]=useState(false),[labels,setLabels]=useState(true)
   const [cutAxis,setCutAxis]=useState<'none'|'0'|'1'|'2'>('none')
   const [cutPosition,setCutPosition]=useState(50),[cutInvert,setCutInvert]=useState(false)
-  const [contextOpacity,setContextOpacity]=useState(.16)
+  const [contextOpacity,setContextOpacity]=useState(.40)
   const [meshes, setMeshes] = useState<Mesh[]>([])
   const [loading, setLoading] = useState(false)
   const [full, setFull] = useState(false)
@@ -243,7 +243,24 @@ export function Heart3D({ language, finding, phase, progress, playing, axisDeg,a
   const clip=useMemo<ClipPlane|null>(()=>{if(cutAxis==='none')return null;const axis=Number(cutAxis) as 0|1|2,[low,high]=boundsFor(meshes,axis);return {axis,position:low+(high-low)*cutPosition/100,invert:cutInvert}},[cutAxis,cutPosition,cutInvert,meshes])
   const tissue = useRef({ finding, phase, progress, playing,activation })
   tissue.current = { finding, phase, progress, playing,activation }
-  function activationLayer(id:string,color:Vector){const state=tissue.current,frame=state.activation;const channel=frame?(/atrium|atrial|sa-node/.test(id)?frame.atrial:id==='av-node'?(frame.ventricular.phase?frame.ventricular:frame.atrial):frame.ventricular):state;return electricalLayer(id,color,channel.phase,channel.progress,state.finding);}
+  function chamberContraction(id:string,activePhase:Phase|null,activeProgress:number,activeFinding:string){
+    const p=Math.min(1,Math.max(0,activeProgress))
+    if(/atrium|atrial/.test(id)){
+      if(activeFinding==='af')return 0.15+0.12*Math.sin(p*Math.PI*6)
+      return activePhase==='p'?Math.sin(Math.PI*p)*0.78:0
+    }
+    if(/ventricle|septum|papillary/.test(id)){
+      if(activePhase==='qrs')return Math.sin(Math.PI*0.5*p)
+      if(activePhase==='t')return (1-p)*0.85
+    }
+    return 0
+  }
+  function activationLayer(id:string,color:Vector){
+    const state=tissue.current,frame=state.activation;
+    const channel=frame?(/atrium|atrial|sa-node/.test(id)?frame.atrial:id==='av-node'?(frame.ventricular.phase?frame.ventricular:frame.atrial):frame.ventricular):state;
+    const base=electricalLayer(id,color,channel.phase,channel.progress,state.finding);
+    return {...base,contraction:chamberContraction(id,channel.phase,channel.progress,state.finding)};
+  }
 
   useEffect(() => {
     if (!renderer.current || view === 'axis') return
@@ -257,11 +274,11 @@ export function Heart3D({ language, finding, phase, progress, playing, axisDeg,a
       if (view === 'conduction' && !isConduction(id)) return isInternal(id) ? null : {...activationLayer(id,color), opacity: contextOpacity}
       const electrical=activationLayer(id,color)
       if (view === 'conduction') return electrical
-      if (selected === id) return { color: [0.96, 0.57, 0.32], emission: 0.12 }
+      if (selected === id) return { color: [0.96, 0.57, 0.32], emission: 0.12, contraction: electrical.contraction }
       return electrical
     }
     renderer.current.draw(camera, layer,clip)
-  }, [camera, aspect, meshes, selected, view, finding, phase, progress, playing, clip, isolate, contextOpacity])
+  }, [camera, aspect, meshes, selected, view, finding, phase, progress, playing, activation, clip, isolate, contextOpacity])
 
   function rotate(yaw: number, pitch: number) {
     setCamera(current => ({
@@ -316,6 +333,20 @@ export function Heart3D({ language, finding, phase, progress, playing, axisDeg,a
       {view !== 'axis' && !interactive && <img className="heart3d-poster" alt={copy.static} src={posterUrl}/>}
       {view !== 'axis' && interactive && labels && <AnatomicalLabels meshes={referenceMeshes} camera={camera} view={view} selected={selected} clip={clip} isolate={isolate} width={viewport.width} height={viewport.height} language={language} labelFor={labelFor} onSelect={setSelected}/>}
       {view === 'axis' && <Axis degrees={axisDeg} language={language}/>}
+      {view !== 'axis' && interactive && (
+        <div className="heart3d-phase-hud" data-phase={phase ?? 'rest'}>
+          <span className="heart3d-phase-dot" aria-hidden="true"/>
+          <span>
+            {phase === 'p'
+              ? (language === 'es' ? 'Onda P · Despolarización auricular' : 'P wave · Atrial depolarization')
+              : phase === 'qrs'
+                ? (language === 'es' ? 'Complejo QRS · Sístole ventricular' : 'QRS complex · Ventricular systole')
+                : phase === 't'
+                  ? (language === 'es' ? 'Onda T · Repolarización' : 'T wave · Repolarization')
+                  : (language === 'es' ? 'Diástole · En reposo' : 'Diastole · Resting')}
+          </span>
+        </div>
+      )}
       {view !== 'axis' && interactive && <div className="heart3d-camera" aria-label={copy.label}>
         <button type="button" title={copy.anterior} aria-label={copy.anterior} onClick={() => setCamera(home)}>A</button>
         <button type="button" title={copy.posterior} aria-label={copy.posterior} onClick={() => setCamera({ ...home, yaw: Math.PI })}>P</button>
@@ -335,7 +366,7 @@ export function Heart3D({ language, finding, phase, progress, playing, axisDeg,a
       <div className="heart3d-settings">
        <label><input type="checkbox" checked={isolate} disabled={!selected} onChange={e=>setIsolate(e.target.checked)}/>{language==='es'?'Aislar estructura seleccionada':'Isolate selected structure'}</label>
        <label><input type="checkbox" checked={labels} onChange={e=>setLabels(e.target.checked)}/>{language==='es'?'Referencias anatómicas visibles':'Visible anatomical references'}</label>
-       <label>{language==='es'?'Opacidad del contexto':'Context opacity'} <input type="range" min=".04" max=".65" step=".01" value={contextOpacity} onChange={e=>setContextOpacity(Number(e.target.value))}/></label>
+       <label>{language==='es'?'Opacidad del contexto':'Context opacity'} <input type="range" min=".10" max=".85" step=".02" value={contextOpacity} onChange={e=>setContextOpacity(Number(e.target.value))}/></label>
       </div>
       <fieldset className="heart3d-section"><legend>{language==='es'?'Corte anatómico':'Anatomical section'}</legend>
        <label>{language==='es'?'Plano':'Plane'} <select value={cutAxis} onChange={e=>setCutAxis(e.target.value as typeof cutAxis)}><option value="none">{language==='es'?'Sin corte':'No section'}</option><option value="2">{language==='es'?'Frontal':'Frontal'}</option><option value="0">{language==='es'?'Sagital':'Sagittal'}</option><option value="1">{language==='es'?'Transversal':'Transverse'}</option></select></label>

@@ -1,4 +1,5 @@
 import type { ClinicalContext } from './context';
+import { hasPotentialPhi } from '../privacy/hipaa';
 
 export function countClinicalContextFields(ctx: ClinicalContext | undefined): number {
   if (!ctx) return 0;
@@ -249,6 +250,13 @@ export function ClinicalContextForm({
             }
           />
         </label>
+        {hasPotentialPhi(value.freeText) && (
+          <p className="hipaa-phi-warning" role="alert">
+            {es
+              ? 'Aviso HIPAA: se detectaron posibles identificadores (nombre, fecha, teléfono, correo o historia). Se ocultarán automáticamente al copiar o consultar.'
+              : 'HIPAA notice: potential identifiers (name, date, phone, email, or MRN) detected. They will be redacted automatically before copying or querying.'}
+          </p>
+        )}
         <p className="context-urgency-note">
           {es
             ? 'Este cuestionario no reduce la urgencia de dolor torácico agudo, síncope o disnea intensa.'

@@ -53,7 +53,7 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
   const viewWidth = source.imageWidth * (view.right - view.left) / 100, viewHeight = source.imageHeight * (view.bottom - view.top) / 100;
   const url = usePhotoUrl(fullImage ? source.preview : source.paperPreview);
   const { zoom, setZoom, scroll } = useImageZoom();
-  const [mode, setMode] = useState<'navigate' | 'move' | 'draw'>('navigate');
+  const [mode, setMode] = useState<'move' | 'draw'>('move');
   const [wideView, setWideView] = useState(false);
   const [focusActive, setFocusActive] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
@@ -156,8 +156,7 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
 
         <div className="ecg-toolbar-bar">
           <div className="ecg-toolbar-group" role="group" aria-label={es ? 'Herramienta' : 'Tool'}>
-            <button type="button" className="ecg-r-secondary" aria-pressed={mode === 'navigate'} onClick={() => setMode('navigate')}>{es ? 'Navegar' : 'Navigate'}</button>
-            <button type="button" className="ecg-r-secondary" disabled={source.ocrStatus === 'working' || !regionsVisible} aria-pressed={mode === 'move'} onClick={() => setMode('move')}>{es ? 'Mover' : 'Move'}</button>
+            <button type="button" className="ecg-r-secondary" disabled={source.ocrStatus === 'working' || !regionsVisible} aria-pressed={mode === 'move'} onClick={() => setMode('move')}>{es ? 'Mover y navegar' : 'Move & pan'}</button>
             <button type="button" className="ecg-r-secondary" disabled={source.ocrStatus === 'working' || !regionsVisible} aria-pressed={mode === 'draw'} onClick={() => setMode('draw')}>{es ? 'Nuevo recuadro' : 'New rectangle'}</button>
           </div>
 
@@ -210,7 +209,7 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
       <p className="ecg-r-muted" aria-live="polite">{mode === 'draw' ? (es ? `Dibuja la nueva zona de ${leadName(active, language)} sobre la imagen.` : `Draw the new ${leadName(active, language)} region on the image.`) : (es ? 'Arrastra el recuadro activo o sus 4 esquinas directamente. Desliza fuera del recuadro para desplazar la hoja ampliada.' : 'Drag the active box or any of its 4 corners directly. Swipe outside the box to pan the zoomed sheet.')}</p>
       <div ref={scroll} className="ecg-sheet-scroll">
         <div ref={imageArea} className={`ecg-sheet-image is-${mode}${focusActive ? ' is-focus-active' : ''}`} style={{ width: `${zoom}%`, aspectRatio: `${viewWidth}/${viewHeight}`, minHeight: 0 }} onPointerDown={event => {
-          if (!event.isPrimary || mode === 'navigate' || event.button !== 0 || source.ocrStatus === 'working' || !regionsVisible) return;
+          if (!event.isPrimary || event.button !== 0 || source.ocrStatus === 'working' || !regionsVisible) return;
           const p = point(event);
           if (mode === 'move' && (p.x < crop.left || p.x > crop.right || p.y < crop.top || p.y > crop.bottom)) return;
           drag.current = { ...p, crop, action: mode === 'draw' ? 'draw' : 'move', wasDraw: mode === 'draw' };

@@ -11,7 +11,7 @@ export type Mesh = {
 }
 export type Camera = { yaw: number; pitch: number; zoom: number }
 export type Mode = 'surface' | 'inside' | 'conduction' | 'axis'
-export type Layer = { color: Vector; opacity?: number; light?: number; emission?: number; wave?: number; reverse?: boolean; waveColor?: Vector; disorganized?: boolean }
+export type Layer = { color: Vector; opacity?: number; light?: number; emission?: number; wave?: number; reverse?: boolean; waveColor?: Vector; disorganized?: boolean; contraction?: number }
 type Matrix = Float32Array
 
 function multiply(a: Matrix, b: Matrix): Matrix {
@@ -66,14 +66,21 @@ in vec3 normal;
 in float activationPosition;
 uniform mat4 model;
 uniform mat4 camera;
+uniform float contraction;
 out vec3 surfaceNormal;
 out vec3 tissuePosition;
 out float pathPosition;
 void main() {
+  vec3 pos = position;
+  if (contraction > 0.001) {
+    pos.x *= 1.0 - contraction * 0.055;
+    pos.z *= 1.0 - contraction * 0.055;
+    pos.y *= 1.0 - contraction * 0.025;
+  }
   surfaceNormal = mat3(model) * normal;
-  tissuePosition = position;
+  tissuePosition = pos;
   pathPosition = activationPosition;
-  gl_Position = camera * model * vec4(position, 1.0);
+  gl_Position = camera * model * vec4(pos, 1.0);
 }`
 
 const fragment = `#version 300 es
@@ -96,13 +103,17 @@ out vec4 result;
 void main() {
   if(clipping > .5 && dot(vec4(tissuePosition,1.0),clipPlane)<0.0) discard;
   vec3 N = normalize(surfaceNormal) * (gl_FrontFacing ? 1.0 : -1.0);
-  vec3 key = normalize(vec3(-0.55, 0.65, 0.82));
-  float diffuse = max(0.0, dot(N, key));
-  float bounce = max(0.0, dot(N, normalize(vec3(0.84, -0.16, -0.53))));
-  float gloss = pow(max(dot(N, normalize(key + vec3(0.0, 0.0, 1.0))), 0.0), 22.0);
-  float rim = pow(1.0 - abs(N.z), 3.0);
-  vec3 lit = pigment * (0.42 + diffuse * 0.57 + bounce * 0.20 + emission)
-      + vec3(0.90, 0.67, 0.58) * (0.12 * gloss + 0.04 * rim) * detail;
+  float hemi = 0.5 + 0.5 * N.y;
+  vec3 ambient = mix(vec3(0.15, 0.11, 0.13), vec3(0.32, 0.27, 0.29), hemi);
+  vec3 keyDir = normalize(vec3(-0.48, 0.62, 0.78));
+  float diffuse = max(0.0, dot(N, keyDir));
+  float wrap = max(0.0, (dot(N, keyDir) + 0.35) / 1.35);
+  float fill = max(0.0, dot(N, normalize(vec3(0.78, -0.22, 0.36))));
+  float gloss = pow(max(dot(N, normalize(keyDir + vec3(0.0, 0.0, 1.0))), 0.0), 34.0);
+  float rim = pow(1.0 - max(0.0, abs(N.z)), 2.6);
+  vec3 lit = pigment * (ambient + diffuse * 0.62 + wrap * 0.16 + fill * 0.18 + emission)
+      + vec3(1.0, 0.84, 0.76) * (0.20 * gloss * detail)
+      + mix(pigment, vec3(0.75, 0.86, 1.0), 0.45) * (0.14 * rim * detail);
   float location = clamp(pathPosition,0.0,1.0);
   location = mix(location,1.0-location,waveReverse);
   float activation = wave < 0.0 ? 0.0 : exp(-pow((location-wave)/.16,2.0));
@@ -140,7 +151,7 @@ export function createHeartRenderer(canvas: HTMLCanvasElement) {
   if (!gl) throw new Error('WebGL 2 unavailable')
   const shader = program(gl)
   const uniform = Object.fromEntries(
-    ['model', 'camera', 'pigment', 'opacity', 'emission', 'detail', 'wave', 'waveBounds', 'waveColor', 'waveReverse', 'clipPlane', 'clipping', 'disorganized'].map(name => [name, gl.getUniformLocation(shader, name)]),
+    ['model', 'camera', 'pigment', 'opacity', 'emission', 'detail', 'wave', 'waveBounds', 'waveColor', 'waveReverse', 'clipPlane', 'clipping', 'disorganized', 'contraction'].map(name => [name, gl.getUniformLocation(shader, name)]),
   )
   let objects: { mesh: Mesh; vao: WebGLVertexArrayObject; buffers: WebGLBuffer[]; bounds: [number,number]; center: Vector }[] = []
   function clear() {
@@ -226,6 +237,7 @@ export function createHeartRenderer(canvas: HTMLCanvasElement) {
           gl.uniform2fv(uniform.waveBounds,object.bounds)
           gl.uniform1f(uniform.waveReverse,object.layer.reverse?1:0)
           gl.uniform1f(uniform.disorganized,object.layer.disorganized?1:0)
+          gl.uniform1f(uniform.contraction,object.layer.contraction??0)
           gl.uniform3fv(uniform.waveColor,object.layer.waveColor??[1,.83,.25])
           gl.bindVertexArray(object.vao)
           gl.drawElements(
