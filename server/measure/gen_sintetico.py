@@ -2,10 +2,6 @@
 """Genera ECG sintéticos (PDF vectorial + PNG) con intervalos exactos conocidos, en varias distribuciones."""
 import json, sys
 import numpy as np
-import matplotlib
-matplotlib.use("Agg")
-matplotlib.rcParams["pdf.fonttype"] = 42
-import matplotlib.pyplot as plt
 
 LEADS = ["I","II","III","aVR","aVL","aVF","V1","V2","V3","V4","V5","V6"]
 VEC = {"I":(1,0),"II":(.5,np.sqrt(3)/2),"III":(-.5,np.sqrt(3)/2),"aVR":(-.75,-np.sqrt(3)/4),"aVL":(.75,-np.sqrt(3)/4),"aVF":(0,np.sqrt(3)/2)}
@@ -62,6 +58,10 @@ LAYOUTS = {
 def dibujar(t, sig, layout, nombre, vel=25, gan=10, etiquetas=True, pulso=True, dpi=200, color_traza="k", grid_color=(1,.78,.78)):
     fila_mm = {4: 40, 3: 45, 6: 28, 12: 14}[len(layout)]
     H = 210; W = 297
+    import matplotlib
+    matplotlib.use("Agg")
+    matplotlib.rcParams["pdf.fonttype"] = 42
+    import matplotlib.pyplot as plt
     fig = plt.figure(figsize=(W/25.4, H/25.4))
     ax = fig.add_axes([0,0,1,1]); ax.set_xlim(0, W); ax.set_ylim(H, 0); ax.axis("off")
     x0, top = 20.0, (22.0 if len(layout) == 12 else 25.0)

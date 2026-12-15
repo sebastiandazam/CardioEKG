@@ -94,6 +94,7 @@ uniform vec3 pigment;
 uniform float opacity;
 uniform float emission;
 uniform float detail;
+uniform float objectIndex;
 uniform float wave;
 uniform vec2 waveBounds;
 uniform vec3 waveColor;
@@ -102,6 +103,7 @@ uniform float disorganized;
 out vec4 result;
 void main() {
   if(clipping > .5 && dot(vec4(tissuePosition,1.0),clipPlane)<0.0) discard;
+  if (objectIndex > 0.0) { result = vec4(objectIndex / 255.0,0.0,0.0,1.0); return; }
   vec3 N = normalize(surfaceNormal) * (gl_FrontFacing ? 1.0 : -1.0);
   float hemi = 0.5 + 0.5 * N.y;
   vec3 ambient = mix(vec3(0.15, 0.11, 0.13), vec3(0.32, 0.27, 0.29), hemi);
@@ -111,12 +113,13 @@ void main() {
   float fill = max(0.0, dot(N, normalize(vec3(0.78, -0.22, 0.36))));
   float gloss = pow(max(dot(N, normalize(keyDir + vec3(0.0, 0.0, 1.0))), 0.0), 34.0);
   float rim = pow(1.0 - max(0.0, abs(N.z)), 2.6);
-  vec3 lit = pigment * (ambient + diffuse * 0.62 + wrap * 0.16 + fill * 0.18 + emission)
+  vec3 lit = pigment * (ambient + diffuse * 0.68 + wrap * 0.23 + fill * 0.23 + emission)
       + vec3(1.0, 0.84, 0.76) * (0.20 * gloss * detail)
-      + mix(pigment, vec3(0.75, 0.86, 1.0), 0.45) * (0.14 * rim * detail);
+      + mix(pigment, vec3(0.75, 0.86, 1.0), 0.45) * (0.27 * rim * detail);
   float location = clamp(pathPosition,0.0,1.0);
   location = mix(location,1.0-location,waveReverse);
-  float activation = wave < 0.0 ? 0.0 : exp(-pow((location-wave)/.16,2.0));
+  float distanceToFront=(location-wave)/.145;
+  float activation = wave < 0.0 ? 0.0 : exp(-distanceToFront*distanceToFront);
   if(disorganized>.5)activation=.5+.5*sin(tissuePosition.x*29.0+sin(tissuePosition.y*23.0+wave*15.0)+tissuePosition.z*21.0+wave*31.0);
   lit = mix(lit,waveColor,activation*.85);
   result = vec4(clamp(lit, 0.0, 1.0), opacity);
@@ -151,8 +154,9 @@ export function createHeartRenderer(canvas: HTMLCanvasElement) {
   if (!gl) throw new Error('WebGL 2 unavailable')
   const shader = program(gl)
   const uniform = Object.fromEntries(
-    ['model', 'camera', 'pigment', 'opacity', 'emission', 'detail', 'wave', 'waveBounds', 'waveColor', 'waveReverse', 'clipPlane', 'clipping', 'disorganized', 'contraction'].map(name => [name, gl.getUniformLocation(shader, name)]),
+    ['model', 'camera', 'pigment', 'opacity', 'emission', 'detail', 'wave', 'waveBounds', 'objectIndex', 'waveColor', 'waveReverse', 'clipPlane', 'clipping', 'disorganized', 'contraction'].map(name => [name, gl.getUniformLocation(shader, name)]),
   )
+  let pickAt: ((x:number, y:number, selectable:string[])=>string|null)|undefined
   let objects: { mesh: Mesh; vao: WebGLVertexArrayObject; buffers: WebGLBuffer[]; bounds: [number,number]; center: Vector }[] = []
   function clear() {
     for (const object of objects) {
@@ -192,8 +196,21 @@ export function createHeartRenderer(canvas: HTMLCanvasElement) {
       }
       gl.bindVertexArray(null)
     },
-    draw(camera: Camera, layers: (mesh: Mesh) => Layer | null, clip:ClipPlane|null=null) {
-      const ratio = Math.min(window.devicePixelRatio || 1, 2)
+    pick(x:number, y:number, selectable:string[]){ return pickAt?.(x,y,selectable) ?? null },
+    draw(camera: Camera, layers: (mesh: Mesh) => Layer | null, clip:ClipPlane|null=null, picking?:string[]) {
+      // Run a flat identifier pass only on tap. The same camera, section and
+      // contractions are used for picking. Restore the display before paint.
+      if(!picking) pickAt=(x,y,selectable)=>{
+        if(x<0 || x>=1 || y<0 || y>=1 || gl.isContextLost())return null
+        const pixel=new Uint8Array(4)
+        gl.disable(gl.DITHER)
+        this.draw(camera,layers,clip,selectable)
+        gl.readPixels(Math.floor(x*canvas.width),canvas.height-1-Math.floor(y*canvas.height),1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
+        gl.enable(gl.DITHER)
+        this.draw(camera,layers,clip)
+        return selectable[pixel[0]-1]??null
+      }
+      const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2400000 / Math.max(1,canvas.clientWidth*canvas.clientHeight)))
       const width = Math.round(canvas.clientWidth * ratio)
       const height = Math.round(canvas.clientHeight * ratio)
       if (width <= 0 || height <= 0 || gl.isContextLost()) return
@@ -227,8 +244,11 @@ export function createHeartRenderer(canvas: HTMLCanvasElement) {
           gl.disable(gl.CULL_FACE)
         }
         for (const object of transparent?[...visible].sort((a,b)=>a.depth-b.depth):visible) {
-          const opacity = object.layer.opacity ?? 1
+          const index=picking?picking.indexOf(object.mesh.id)+1:0
+          if(picking&&!index)continue
+          const opacity = picking?1:(object.layer.opacity ?? 1)
           if ((opacity < 1) !== transparent) continue
+          gl.uniform1f(uniform.objectIndex,index)
           gl.uniform3fv(uniform.pigment, object.layer.color)
           gl.uniform1f(uniform.opacity, opacity)
           gl.uniform1f(uniform.emission, object.layer.emission ?? 0)
@@ -252,6 +272,7 @@ export function createHeartRenderer(canvas: HTMLCanvasElement) {
       gl.bindVertexArray(null)
     },
     dispose() {
+      pickAt=undefined
       clear()
       gl.deleteProgram(shader)
     },

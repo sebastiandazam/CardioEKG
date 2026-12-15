@@ -29,3 +29,11 @@
 ## Visible reference labels
 
 CardioEKG labels a limited selection of source structures in each view. Leaders anchor to retained source mesh vertices and reproject when the model rotates. Side labels are spaced to remain legible, and anatomical right/left/superior directions rotate with the model. The apex marker uses the lowest source vertex of the left ventricular surface. These display annotations add no anatomical geometry. Heart Atlas is the default; HRA remains selectable separately.
+
+## Anatomy study controls
+
+The landing page uses the same unmodified Heart Atlas poster attributed above. The study view preserves the original licensed meshes. Select a structure by tapping the geometry or a name. A separate WebGL object-ID pass at the pointer uses the current camera and clip plane, excludes non-selectable context meshes, and restores the shaded view. A poster remains available without WebGL 2.
+
+The active ECG lead supplies timing. The study strip steps to the midpoint of the nearest available marker. PR here means the **segment** between the end of P and the beginning of QRS. It is not the PR interval. ST runs from QRS end to T onset. The viewer suppresses interpolation across inconsistent markers or large gaps. This display policy does not set any clinical thresholds. Phase shading indicates a teaching concept and never measures current flow or mechanical contraction. See [MSD Manual, Electrocardiography](https://www.msdmanuals.com/professional/cardiovascular-disorders/cardiovascular-tests-and-procedures/electrocardiography).
+
+The frontal lead overlay displays the dot product of two unit vectors, cos(QRS angle − lead angle). It is dimensionless and does not estimate the actual amplitude recorded by that lead. Precordial leads do not receive a frontal projection.

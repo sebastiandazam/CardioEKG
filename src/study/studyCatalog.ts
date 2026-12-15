@@ -22,6 +22,7 @@ export interface StudyManifestEntry {
   expectedPattern: import('../evidence').FindingId;
   searchKeywords: string;
   sampleRate: number;
+  guided?: boolean;
   sha256Dat?: string;
 }
 
@@ -79,6 +80,14 @@ export function viewerCaseFromJson(rawCase: StudyCasePayload, entry: StudyManife
 
 export async function loadStudyCaseViewer(entry: StudyManifestEntry, language: Language): Promise<ViewerCase> {
   const es = language === 'es';
+  if(entry.id.startsWith('academy-')){
+    const idx=Number(entry.id.slice(8))
+    const res=await fetch('./academy/'+Math.floor(idx/25)+'.bin',{credentials:'omit'})
+    const raw=new DataView(await res.arrayBuffer())
+    if(!res.ok||raw.byteLength!==600000)throw Error(es?'Registro incompleto. Reintenta la descarga.':'Incomplete record. Retry download.')
+    const signals=Object.fromEntries(leads.map((lead,k)=>[lead,Array.from({length:1000},(_,j)=>raw.getInt16((idx%25)*24000+24*j+2*k,true)/1000)]))
+    return viewerCaseFromJson({id:entry.id,sampleRate:100,signals},entry)
+  }
   for (const url of [`./study-cases/${entry.id}.json`, `/study-cases/${entry.id}.json`]) {
     try {
       const res = await fetch(url, { credentials: 'omit' });

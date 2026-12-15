@@ -204,7 +204,20 @@ function photoProfiles(rgba: Uint8ClampedArray, width: number, height: number) {
       grayColumns[x] += grayLine / height;
       lightRows[y] += grayGrid / width;
       lightColumns[x] += grayGrid / height;
-      ink[y * width + x] = Math.max(0, (220 - light - 0.45 * redness) / 120);
+      // A saturated navy/blue pen can have one channel near white. Require
+      // genuinely dark luminance so pale cyan grid lines remain background.
+      const luminance = .299 * red + .587 * green + .114 * blue;
+      const strokeLight = blue > red + 30 && luminance < 140 ? luminance : light;
+      ink[y * width + x] = Math.max(0, (220 - strokeLight - 0.45 * redness) / 120);
+    }
+  }
+  // A full-length gray rule can join every trace segment in a single
+  // component. Remove only the weaker rule pixels, retaining darker strokes.
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const p = y * width + x;
+      if (ink[p] > 0 && ink[p] <= .5 &&
+          (lightRows[y] > .20 || lightColumns[x] > .20)) ink[p] = 0;
     }
   }
   return { ink, rows, columns, grayRows, grayColumns, lightRows, lightColumns };
@@ -284,6 +297,7 @@ function extractPoints(
   width: number,
   height: number,
 ) {
+  const originalInk = ink;
   ink=withoutPeripheralLabels(ink,width,height);
   let previous = new Float32Array(height);
   let next = new Float32Array(height);
@@ -369,8 +383,26 @@ function extractPoints(
     }
     row = nextRow;
   }
+  // When a peak leaves the image entirely the best path often bridges
+  // the blank region and never touches the edge. Look for two connected
+  // boundary crossings on either side of that gap, even for a narrow peak.
+  let clippedPeak = false;
+  for (const side of [0, height - 1]) {
+    const step = side === 0 ? 1 : -1;
+    let last = -Infinity, lastSupported = false;
+    for (let x = 0; x < width; x++) {
+      if (originalInk[side * width + x] <= .55) continue;
+      let y = side;
+      while (y >= 0 && y < height && originalInk[y * width + x] > .24) y += step;
+      if (Math.abs(y - side) >= .92 * height) continue;
+      if (Math.abs(y - side) < 3) continue;
+      const supported = ink[side * width + x] > .55 && Math.abs(y - points[x]) <= Math.abs(y - side) + 3;
+      if ((supported || lastSupported) && x - last <= Math.max(3, width * .12)) { clippedPeak = true; break; }
+      last = x; lastSupported = supported;
+    }
+  }
   return {
-    points: centerStroke(ink, points, width, height),
+    clippedPeak, points: centerStroke(ink, points, width, height),
     coverage: darkPoints / width, edges: edgePoints / width, jumps: jumps / width, longestGap, longestEdgeRun,
   };
 }
@@ -418,14 +450,14 @@ export function digitize(
     throw new ResearchError('atypicalScale');
   }
 
-  const { points, coverage, edges, jumps, longestGap, longestEdgeRun } = extractPoints(ink, grayRows, grayColumns, width, height);
+  const { points, coverage, edges, jumps, longestGap, longestEdgeRun, clippedPeak } = extractPoints(ink, grayRows, grayColumns, width, height);
   const baseline = quantile(points, 0.5);
   const mv = points.map((point) => (baseline - point) / (pxPerMmY * calibration.gain));
   const excursion = quantile(points, 0.98) - quantile(points, 0.02);
   const drift = Math.abs(quantile(points.slice(0, Math.floor(width / 4)), 0.5)
     - quantile(points.slice(-Math.floor(width / 4)), 0.5));
   let warningCode: ResearchMessage | undefined;
-  if (longestEdgeRun >= Math.max(3,Math.ceil(width*.003))) {
+  if (clippedPeak || longestEdgeRun >= Math.max(3,Math.ceil(width*.003))) {
     warningCode = 'clippedTrace';
   } else if (coverage < 0.85 || longestGap / width > 0.045) {
     warningCode = 'interruptedTrace';

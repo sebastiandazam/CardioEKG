@@ -14,10 +14,26 @@ class SignalMeasurementTest(unittest.TestCase):
         _, signals, _ = sintetizar(dur=5)
         cls.traces = {k: {'mv': v.tolist(), 'seconds': 5} for k, v in signals.items()}
 
+    def test_discordant_lead_requires_simultaneity(self):
+        _, fast, _ = sintetizar(hr=110, dur=5, seed=15)
+        traces = dict(self.traces)
+        traces['II'] = {'mv': fast['II'].tolist(), 'seconds': 5}
+        aligned = measure_signals({'traces': traces, 'simultaneous': True})
+        sequential = measure_signals({'traces': traces, 'simultaneous': False})
+        self.assertNotEqual(aligned['quality']['referenceLead'], 'II')
+        self.assertAlmostEqual(aligned['estimate']['measurements']['rateBpm'], 72, delta=4)
+        self.assertEqual(sequential['quality']['referenceLead'], 'II')
+
     def test_regular_and_manual(self):
         result = measure_signals({'traces': self.traces, 'axisComparable': True,
             'measurementWindows': {'qrsMs': [{'lead': 'II', 'start': 1.0, 'end': 1.1}]}})
         m = result['estimate']['measurements']
+        self.assertFalse(any('P medible en solo' in w for w in result['quality']['warnings']))
+        if m['prMs'] is not None:
+            contributors = result['estimate']['measurementLeads']['prMs']
+            self.assertEqual(len(contributors), result['quality']['pDetectedLeads'])
+            self.assertGreaterEqual(len(contributors), 3)
+            self.assertTrue(all(result['estimate']['leadDetails'][k]['pMv'] is not None for k in contributors))
         self.assertAlmostEqual(m['rateBpm'], 72, delta=3)
         self.assertAlmostEqual(m['qrsMs'], 90, delta=25)
         self.assertAlmostEqual(m['axisDeg'], 60, delta=15)

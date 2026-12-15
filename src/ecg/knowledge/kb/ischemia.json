@@ -183,8 +183,8 @@
     {
       "id": "anterior-stemi",
       "name": {
-        "es": "IAMCEST / oclusión coronaria aguda anterior (territorio DA)",
-        "en": "Anterior STEMI / acute coronary occlusion (LAD territory)"
+        "es": "Elevación anterior del ST · valorar IAMCEST",
+        "en": "Anterior ST elevation · assess for STEMI"
       },
       "category": "ischemia",
       "urgency": "emergent",
@@ -193,8 +193,8 @@
           "id": "ste-anterior",
           "role": "required",
           "text": {
-            "es": "Elevación nueva del punto J en ≥ 2 derivaciones contiguas anteriores (V1–V4): V2–V3 ≥ 0,2 mV en varones ≥ 40 años, ≥ 0,25 mV en varones < 40 años, ≥ 0,15 mV en mujeres; ≥ 0,1 mV en las demás (V1, V4). Si no se conoce sexo/edad se aplica ≥ 0,25 mV en V2–V3.",
-            "en": "New J-point elevation in ≥ 2 contiguous anterior leads (V1–V4): V2–V3 ≥ 0.2 mV in men ≥ 40 y, ≥ 0.25 mV in men < 40 y, ≥ 0.15 mV in women; ≥ 0.1 mV in other leads (V1, V4). If sex/age unknown, ≥ 0.25 mV is applied in V2–V3."
+            "es": "Elevación del punto J (antigüedad indeterminada) en ≥ 2 derivaciones contiguas anteriores (V1–V4): V2–V3 ≥ 0,2 mV en varones ≥ 40 años, ≥ 0,25 mV en varones < 40 años, ≥ 0,15 mV en mujeres; ≥ 0,1 mV en las demás (V1, V4). Si no se conoce sexo/edad se aplica ≥ 0,25 mV en V2–V3.",
+            "en": "J-point elevation (timing unknown) in ≥ 2 contiguous anterior leads (V1–V4): V2–V3 ≥ 0.2 mV in men ≥ 40 y, ≥ 0.25 mV in men < 40 y, ≥ 0.15 mV in women; ≥ 0.1 mV in other leads (V1, V4). If sex/age unknown, ≥ 0.25 mV is applied in V2–V3."
           },
           "predicate": {
             "any": [
@@ -688,8 +688,8 @@
     {
       "id": "inferior-stemi",
       "name": {
-        "es": "IAMCEST / oclusión coronaria aguda inferior",
-        "en": "Inferior STEMI / acute coronary occlusion"
+        "es": "Elevación inferior del ST · valorar IAMCEST",
+        "en": "Inferior ST elevation · assess for STEMI"
       },
       "category": "ischemia",
       "urgency": "emergent",
@@ -698,8 +698,8 @@
           "id": "ste-inferior",
           "role": "required",
           "text": {
-            "es": "Elevación nueva del punto J ≥ 0,1 mV en ≥ 2 derivaciones inferiores contiguas (II, III, aVF), o elevación del ST ≥ 0,055 mV en las tres inferiores con descenso recíproco en aVL.",
-            "en": "New J-point elevation ≥ 0.1 mV in ≥ 2 contiguous inferior leads (II, III, aVF), or ST elevation ≥ 0.055 mV across all three inferior leads with reciprocal depression in aVL."
+            "es": "Elevación del punto J (antigüedad indeterminada) ≥ 0,1 mV en ≥ 2 derivaciones inferiores contiguas (II, III, aVF), o elevación del ST ≥ 0,055 mV en las tres inferiores con descenso recíproco en aVL.",
+            "en": "J-point elevation (timing unknown) ≥ 0.1 mV in ≥ 2 contiguous inferior leads (II, III, aVF), or ST elevation ≥ 0.055 mV across all three inferior leads with reciprocal depression in aVL."
           },
           "predicate": {
             "any": [
@@ -957,8 +957,8 @@
     {
       "id": "lateral-stemi",
       "name": {
-        "es": "IAMCEST / oclusión coronaria aguda lateral (alta y baja)",
-        "en": "Lateral STEMI / acute coronary occlusion"
+        "es": "Elevación lateral del ST · valorar IAMCEST",
+        "en": "Lateral ST elevation · assess for STEMI"
       },
       "category": "ischemia",
       "urgency": "emergent",
@@ -967,8 +967,8 @@
           "id": "ste-lateral",
           "role": "required",
           "text": {
-            "es": "Elevación nueva del punto J ≥ 0,1 mV en ≥ 2 derivaciones laterales contiguas (I, aVL, V5, V6; o V4–V6 contiguas apical-laterales).",
-            "en": "New J-point elevation ≥ 0.1 mV in ≥ 2 contiguous lateral leads (I, aVL, V5, V6; or contiguous apicolateral V4–V6)."
+            "es": "Elevación del punto J (antigüedad indeterminada) ≥ 0,1 mV en ≥ 2 derivaciones laterales contiguas (I, aVL, V5, V6; o V4–V6 contiguas apical-laterales).",
+            "en": "J-point elevation (timing unknown) ≥ 0.1 mV in ≥ 2 contiguous lateral leads (I, aVL, V5, V6; or contiguous apicolateral V4–V6)."
           },
           "predicate": {
             "any": [

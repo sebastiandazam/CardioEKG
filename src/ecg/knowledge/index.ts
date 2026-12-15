@@ -30,7 +30,7 @@ export const knowledgeBase: KnowledgeBase = {
     'beta-blocker-ccb-effect': { es: 'Efecto de betabloqueantes o calcioantagonistas', en: 'Beta-blocker or calcium-channel-blocker effect' },
   },
 };
-export const KNOWLEDGE_VERSION = 'cardioekg-kb-1.5.0';
+export const KNOWLEDGE_VERSION = 'cardioekg-kb-1.7.0';
 
 /** Serializable result stored in CaseAnalysis (no functions, no predicates). */
 export type PresumptiveEntity = {
@@ -44,7 +44,8 @@ export type PresumptiveEntity = {
   weight: number;
   ecgOnlyWeight: number;
   contextDeltaWeight: number;
-  weightTrace: WeightTraceEntry[];
+  weightTrace: (WeightTraceEntry & { ref?: string })[];
+  caution?: Localized;
   supportLabel: Localized;
   /** Met criteria enriched with the measured ECG/clinical datum when available. */
   met: Localized[];
@@ -98,6 +99,7 @@ export function presumptiveFromMeasurements(args: {
   const toEntity = (r: EntityResult): PresumptiveEntity => {
     const refIds = new Set([
       ...(r.entity.references ?? []),
+      ...(r.entity.contextModifiers ?? []).flatMap(c => c.ref ? [c.ref] : []),
       ...r.entity.criteria.flatMap(c => (c.ref ? [c.ref] : [])),
       ...(r.entity.confounders ?? []).flatMap(c => (c.ref ? [c.ref] : [])),
     ]);
@@ -132,7 +134,15 @@ export function presumptiveFromMeasurements(args: {
       });
 
     const met = [...diff.supportingSpecific, ...diff.supportingShared];
-    const against = diff.weakening;
+    // Keep the urgency signal without interpreting a wide-complex ST shift as a new occlusion.
+    const wide = args.values.qrsMs != null && args.values.qrsMs >= 120;
+    const caution = /^(anterior|inferior|lateral)-stemi$/.test(r.entity.id) ? {
+      es: (wide ? 'El QRS ancho limita la valoración del ST. Verifica bloqueo de rama y cambios secundarios de repolarización. ' : '') +
+        'Sin comparación temporal, la elevación no establece una oclusión aguda. Ante sospecha de isquemia en curso, se requiere valoración inmediata. (ESC 2023)',
+      en: (wide ? 'Wide QRS limits ST assessment. Check for bundle branch block and secondary repolarization changes. ' : '') +
+        'Without comparison over time, elevation does not establish acute occlusion. Suspected ongoing ischaemia requires immediate evaluation. (ESC 2023)',
+    } : undefined;
+    const against = caution ? [caution, ...diff.weakening] : diff.weakening;
     const missing = diff.unevaluated;
 
     return {
@@ -141,19 +151,24 @@ export function presumptiveFromMeasurements(args: {
       category: r.entity.category,
       urgency: r.entity.urgency,
       status: r.status,
-      strength: r.strength,
+      strength: caution && wide ? 'weak' : r.strength,
+      caution,
       evidence: r.evidence,
       weight: r.weight,
       ecgOnlyWeight: r.ecgOnlyWeight,
       contextDeltaWeight: r.contextDeltaWeight,
-      weightTrace: r.weightTrace,
-      supportLabel: diff.supportLabel,
+      weightTrace: r.weightTrace.map(entry => ({
+        ...entry, ref: entry.role === 'context'
+          ? r.entity.contextModifiers?.[Number(entry.id.slice('context-'.length))]?.ref
+          : r.criteria.find(c => c.id === entry.id)?.ref,
+      })),
+      supportLabel: caution && wide ? { es: 'interpretación limitada por QRS ancho', en: 'interpretation limited by wide QRS' } : diff.supportLabel,
       met: met.length ? met : r.observations,
       against,
       missing,
       supportingSpecific: diff.supportingSpecific,
       supportingShared: diff.supportingShared,
-      weakening: diff.weakening,
+      weakening: against,
       unevaluated: diff.unevaluated,
       context: r.contextNotes,
       performance,

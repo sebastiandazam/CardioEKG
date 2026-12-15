@@ -7,7 +7,7 @@ import type { IntakeAnswers } from './Intake';
 export function defaultExpressIntake(): IntakeAnswers {
   return {
     age: 'adult',
-    safety: 'clear',
+    safety: 'uncertain',
     warningAcknowledged: false,
     indication: 'other',
     setting: 'outpatient',

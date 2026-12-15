@@ -41,9 +41,10 @@ export function buildCompactReport(item:ViewerCase,a:CaseAnalysis,language:Langu
  paragraph(conclusion,10.5,true);
  const p=a.presumptive?.primary;
  const alreadyNamed=p&&(conclusion.toLowerCase().includes(p.name[language].toLowerCase())||a.systematic?.diagnoses.some(d=>p.name[language].toLowerCase().includes(d[language].toLowerCase()))||p.id==='wpw-pattern'&&/WPW/.test(conclusion));
- if(p&&!alreadyNamed)paragraph(`${es?'Hipótesis del algoritmo':'Algorithm hypothesis'}: ${p.name[language]} (${p.supportLabel?.[language]??(p.status==='met'?(es?'patrón respaldado por criterios':'criteria-supported pattern'):(es?'requiere confirmación':'needs confirmation'))}).`,9);
+ if(p?.caution)paragraph(p.caution[language],8.5,true,[146,64,14]);
+ if(p&&!alreadyNamed&&a.presumptive?.resolution!=='insufficient-to-differentiate')paragraph(`${es?'Hipótesis del algoritmo':'Algorithm hypothesis'}: ${p.name[language]} (${p.supportLabel?.[language]??(p.status==='met'?(es?'patrón respaldado por criterios':'criteria-supported pattern'):(es?'requiere confirmación':'needs confirmation'))}).`,9);
  if(a.presumptive?.resolution==='insufficient-to-differentiate'&&a.presumptive.competing.length){
-  paragraph(`${es?'En competencia (información insuficiente para priorizar una sola)':'Competing (insufficient data to prioritize one)'}: ${a.presumptive.competing.slice(0,2).map(c=>c.name[language]).join(' / ')}.`,8.5,true,[146,64,14]);
+  paragraph(`${es?'En competencia (información insuficiente para priorizar una sola)':'Competing (insufficient data to prioritize one)'}: ${[p,...a.presumptive.competing.slice(0,2)].map(c=>c?.name[language]).join(' / ')}.`,8.5,true,[146,64,14]);
  }else if(a.presumptive?.competing.length){
   paragraph(`${es?'Alternativas que compiten por el mismo hallazgo':'Hypotheses competing for the same finding'}: ${a.presumptive.competing.slice(0,2).map(c=>c.name[language]).join('; ')}.`,8.5);
  }

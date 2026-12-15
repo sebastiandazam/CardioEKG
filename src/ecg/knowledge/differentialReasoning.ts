@@ -879,6 +879,7 @@ export function buildMultiDiagnosisSynthesis(args: {
   differentials: EntityResult[];
   cannotExclude: EntityResult[];
   allResults: EntityResult[];
+  criterionDetails?: Map<EntityResult, CriterionDetail[]>;
   features: Features;
   context: ClinicalContext;
   isNormal: (r: EntityResult) => boolean;
@@ -893,8 +894,9 @@ export function buildMultiDiagnosisSynthesis(args: {
 } {
   const { primary, competingMet, coexisting, differentials, cannotExclude, allResults, features, context, isNormal } = args;
 
-  const detailByEntity = new Map<EntityResult, CriterionDetail[]>();
+  const detailByEntity = args.criterionDetails ?? new Map<EntityResult, CriterionDetail[]>();
   for (const r of allResults) {
+    if (detailByEntity.has(r)) continue;
     detailByEntity.set(
       r,
       r.criteria.map(c => describeCriterion(c, features, context))
@@ -1001,7 +1003,7 @@ export function buildMultiDiagnosisSynthesis(args: {
   // Collect and rank missing inputs most useful to differentiate active hypotheses (and unexcluded emergencies).
   const missingAgg = new Map<
     string,
-    { label: Localized; hypNamesEs: Set<string>; hypNamesEn: Set<string>; score: number; whyTemplate?: MissingPromptInfo['whyTemplate'] }
+    { label: Localized; hypNamesEs: Set<string>; hypNamesEn: Set<string>; priority: number; score: number; whyTemplate?: MissingPromptInfo['whyTemplate'] }
   >();
   const registerMissingPool = (entities: EntityResult[], priorityBoost: number) => {
     for (const r of entities) {
@@ -1009,15 +1011,19 @@ export function buildMultiDiagnosisSynthesis(args: {
       for (const d of details) {
         if (d.result !== null || d.role === 'exclusion') continue;
         for (const m of d.missingKeys) {
+          // A suppressed QTc on a wide complex is a limitation, not a missing history question.
+          if (m.key === 'feature:qtcMs' && typeof features.qrsMs === 'number' && features.qrsMs >= 120) continue;
           const cur = missingAgg.get(m.key) ?? {
             label: m.label,
             hypNamesEs: new Set<string>(),
             hypNamesEn: new Set<string>(),
+            priority: priorityBoost,
             score: 0,
             whyTemplate: m.whyTemplate,
           };
           cur.hypNamesEs.add(r.entity.name.es);
           cur.hypNamesEn.add(r.entity.name.en);
+          cur.priority = Math.max(cur.priority, priorityBoost);
           cur.score += priorityBoost + (r.entity.urgency === 'emergent' ? 3 : r.entity.urgency === 'urgent' ? 2 : 1);
           missingAgg.set(m.key, cur);
         }
@@ -1025,12 +1031,13 @@ export function buildMultiDiagnosisSynthesis(args: {
     }
   };
   if (primary) registerMissingPool([primary], 4);
-  registerMissingPool(competing, 4);
+  registerMissingPool(competingMet, 4);
+  registerMissingPool(competingPossible, 2);
   registerMissingPool(cannotExclude.slice(0, 4), 3);
   registerMissingPool(differentials.filter(d => !competing.includes(d)).slice(0, 3), 1);
 
   const discriminatingMissingInputs: DiscriminatingInput[] = [...missingAgg.entries()]
-    .sort(([, a], [, b]) => b.hypNamesEs.size - a.hypNamesEs.size || b.score - a.score)
+    .sort(([, a], [, b]) => b.priority - a.priority || b.score - a.score || b.hypNamesEs.size - a.hypNamesEs.size)
     .slice(0, 5)
     .map(([key, info]) => {
       const namesEs = [...info.hypNamesEs].slice(0, 3).join(' / ');
@@ -1073,7 +1080,6 @@ export function buildMultiDiagnosisSynthesis(args: {
     const compSummary = entitySummaryByResult.get(topComp)!;
     const primaryHasSpecific = primarySummary.supportingSpecific.length > 0 && primary.confoundingNotes.length === 0;
     const compHasWeakening = compSummary.weakening.length > 0;
-    const urgencyGap = primary.entity.urgency === 'emergent' && topComp.entity.urgency !== 'emergent' && !compHasWeakening;
     const strengthBetter =
       (primary.strength === 'strong' && topComp.strength !== 'strong') ||
       (primary.strength === 'moderate' && topComp.strength === 'weak');
@@ -1100,12 +1106,10 @@ export function buildMultiDiagnosisSynthesis(args: {
       primary.strength === 'strong' &&
       primary.criteria.some(c => c.id === 'pr-depression' && c.result === true);
 
-    // Prioritize only when primary brings a positive discriminator OR is an unconfounded emergent diagnosis with weaker alternative,
-    // without missing decisive differentiating clinical context.
+    // Urgency informs triage, never diagnostic specificity.
     const canPrioritize =
       (hasPrDepInPericarditis && compAnyWeakening) ||
-      (primaryHasSpecific && hasPositivePrimaryDiscriminator && !missingKeyContextInPrimary && (compHasWeakening || strengthBetter || urgencyGap)) ||
-      (urgencyGap && !missingKeyContextInPrimary && primary.confoundingNotes.length === 0);
+      (primaryHasSpecific && hasPositivePrimaryDiscriminator && !missingKeyContextInPrimary && (compHasWeakening || strengthBetter));
 
     if (canPrioritize) {
       resolution = 'prioritized';
@@ -1115,8 +1119,8 @@ export function buildMultiDiagnosisSynthesis(args: {
       const weakTarget = weakWithReason ?? topComp;
       const weakEs = (entitySummaryByResult.get(weakTarget)?.weakening ?? []).slice(0, 1).map(w => w.es).join('');
       const weakEn = (entitySummaryByResult.get(weakTarget)?.weakening ?? []).slice(0, 1).map(w => w.en).join('');
-      const urgencyNoteEs = primary.entity.urgency === 'emergent' ? 'por prioridad clínica urgente/emergente' : 'por respaldo comparativo de sus criterios';
-      const urgencyNoteEn = primary.entity.urgency === 'emergent' ? 'by higher clinical urgency priority' : 'by comparative criterion support';
+      const urgencyNoteEs = 'por respaldo comparativo de sus criterios';
+      const urgencyNoteEn = 'by comparative criterion support';
       const reasonClauseEs = whyEs ? `porque aporta hallazgos discriminantes (${whyEs})` : urgencyNoteEs;
       const reasonClauseEn = whyEn ? `based on discriminating findings (${whyEn})` : urgencyNoteEn;
       resolutionRationale = L(

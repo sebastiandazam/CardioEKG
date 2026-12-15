@@ -6,7 +6,8 @@ import type {ActivationFrame} from './activation';
 import {electricalLayer} from './activation';
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
-import type { Phase } from '../cases'
+import type { Phase, Marker } from '../cases'
+import { axes, axisProjection, studySegments, closestSegment, phaseOrder } from './study'
 import { atlasUrl, myocardiumUrl, decodeAtlas } from './mesh'
 import { localMeshes } from './local'
 import { posterUrl } from './poster'
@@ -22,6 +23,10 @@ type Props = {
   progress: number
   playing: boolean
   axisDeg: number | null
+  lead?: string
+  cursor?: number
+  markers?: readonly Marker[]
+  onSeek?: (seconds:number)=>void
   allowRemote?: boolean
 }
 const home: Camera = { yaw: -0.08, pitch: 0.03, zoom: 1 }
@@ -74,7 +79,7 @@ const phrases = {
     modes: ['Superficie', 'Interior', 'Conducción', 'Eje QRS'],
     label: 'Modelo cardíaco 3D', layer: 'Vista del corazón', structure: 'Estructura anatómica', all: 'Todas',
     anterior: 'Vista anterior', posterior: 'Vista posterior', left: 'Vista lateral', closer: 'Acercar', farther: 'Alejar',
-    hint: 'Arrastra para girar. Usa + y − para acercar o alejar.',
+    hint: 'Toca una estructura para resaltarla. Arrastra para girar. Usa + y − para cambiar el tamaño.',
     basis: 'Anatomía humana de referencia. La conducción es una representación docente, no una simulación del tejido de esta persona.',
     partial: 'Vista local con estructuras de referencia. El atlas completo añade otras estructuras y capas.',
     atlas: 'Reintentar atlas anatómico', busy: 'Cargando atlas anatómico…', failure: 'No se pudo cargar el atlas ampliado. Se muestra la malla de respaldo con menos detalle.',
@@ -93,7 +98,7 @@ const phrases = {
     modes: ['Surface', 'Inside', 'Conduction', 'QRS axis'],
     label: '3D heart model', layer: 'Heart view', structure: 'Anatomical structure', all: 'All structures',
     anterior: 'Anterior view', posterior: 'Posterior view', left: 'Lateral view', closer: 'Zoom in', farther: 'Zoom out',
-    hint: 'Drag to orbit. Use + and − to zoom.',
+    hint: 'Tap a structure to highlight it. Drag to orbit. Use + and − to zoom.',
     basis: 'Human reference anatomy. Conduction is a teaching illustration, not a simulation of this person’s tissue.',
     partial: 'Local view with reference structures. The full atlas adds structures and layers.',
     atlas: 'Retry anatomical atlas', busy: 'Loading anatomical atlas…', failure: 'The extended atlas could not be loaded. The fallback mesh has less detail.',
@@ -123,15 +128,14 @@ export function axisCategory(degrees: number | null): number | null {
   return 3
 }
 
-function Axis({ degrees, language }: { degrees: number | null; language: Language }) {
+function Axis({ degrees, language, lead }: { degrees: number | null; language: Language; lead:string }) {
   const copy = phrases[language]
   const cat = axisCategory(degrees)
   const marker = useId()
   const endpoint = cat === null ? null : axisPoint(degrees!, 62)
-  const axes = [
-    { name: 'I', deg: 0 }, { name: 'II', deg: 60 }, { name: 'III', deg: 120 },
-    { name: 'aVR', deg: -150 }, { name: 'aVL', deg: -30 }, { name: 'aVF', deg: 90 },
-  ]
+  const projection=axisProjection(degrees,lead)
+  const axis=axes.find(a=>a.name===lead)
+  const es=language==='es'
   return (
     <div className="heart3d-axis">
       <svg viewBox="0 0 220 208" role="img" aria-label={copy.axisTitle}>
@@ -142,18 +146,45 @@ function Axis({ degrees, language }: { degrees: number | null; language: Languag
           const [x1, y1] = axisPoint(axis.deg + 180, 72)
           const [x2, y2] = axisPoint(axis.deg, 72)
           const [x, y] = axisPoint(axis.deg, 85)
-          return <g key={axis.name}><line x1={x1} x2={x2} y1={y1} y2={y2} stroke="currentColor" opacity=".20"/><text x={x} y={y + 4} textAnchor="middle" fill="currentColor" fontSize="10">{axis.name}</text></g>
+          return <g key={axis.name} color={axis.name===lead?"#ffbe78":"currentColor"}><line x1={x1} x2={x2} y1={y1} y2={y2} stroke="currentColor" opacity={axis.name===lead?1:.28} strokeWidth={axis.name===lead?2:1}/><text x={x} y={y + 4} textAnchor="middle" fill="currentColor" fontSize="10">{axis.name}</text></g>
         })}
         <circle cx="110" cy="100" r="3" fill="currentColor"/>
         {endpoint && <line x1="110" y1="100" x2={endpoint[0]} y2={endpoint[1]} stroke="currentColor" strokeWidth="3" markerEnd={`url(#${marker})`}/>}
       </svg>
-      <div><strong>{cat === null ? copy.axisMissing : `${degrees! > 0 ? '+' : ''}${degrees}° · ${copy.categories[cat]}`}</strong><p>{copy.axisNote}</p></div>
+      <div><strong>{cat === null ? copy.axisMissing : `${degrees! > 0 ? '+' : ''}${degrees}° · ${copy.categories[cat]}`}</strong><p>{copy.axisNote}</p>
+        {lead && <p>{axis ? <>{lead} · {axis.deg}° {projection && <><br/>{es?'Proyección relativa':'Relative projection'} ≈ {projection.dot.toLocaleString(es?'es':'en')}. {es?'Producto escalar de vectores unitarios, sin unidades de voltaje.':'Unit vector dot product, without voltage units.'}</>}</> : (es?'Las precordiales exploran el plano horizontal. El eje frontal se compara con las derivaciones de miembros.':'Precordial leads explore the horizontal plane. Compare the frontal axis with limb leads.')}</p>}</div>
     </div>
   )
 }
 
 
-export function Heart3D({ language, finding, phase, progress, playing, axisDeg,activation }: Props) {
+export function Heart3D({ language, finding, phase:inputPhase, progress:inputProgress, playing, axisDeg,activation, lead='', cursor=0, markers, onSeek }: Props) {
+  const es = language==='es'
+  const segments=useMemo(()=>studySegments(markers??[],finding),[markers,finding])
+  const current=segments.find(m=>m.start<=cursor && cursor<m.end)
+  const gap=current?.phase==='pr'||current?.phase==='st'?current.phase:null
+  const phase=markers?.length ? current && current.phase!=='pr' && current.phase!=='st'?current.phase:null : inputPhase
+  const progress=current?(cursor-current.start)/(current.end-current.start):Number.isFinite(inputProgress)?inputProgress:0
+  const [expanded,setExpanded]=useState(false)
+  const [night,setNight]=useState(false)
+  const expandRef=useRef<HTMLButtonElement>(null)
+  const tap=useRef<[number,number]|null>(null)
+  useEffect(()=>{
+    if(!expanded)return
+    const panel=frame.current?.closest<HTMLElement>('.heart-card')
+    if(!panel)return
+    const previous=panel.scrollTop
+    const outside:HTMLElement[]=[]
+    for(let node:HTMLElement|null=panel;node&&node!==document.body;node=node.parentElement){
+      for(const sibling of node.parentElement?.children??[]){
+        if(sibling!==node && sibling instanceof HTMLElement && !sibling.inert){sibling.inert=true;outside.push(sibling)}
+      }
+    }
+    const escape=(e:globalThis.KeyboardEvent)=>{if(e.key==='Escape')setExpanded(false)}
+    document.addEventListener('keydown',escape)
+    panel.scrollTop=0
+    return ()=>{outside.forEach(el=>{el.inert=false});document.removeEventListener('keydown',escape);panel.scrollTop=previous;expandRef.current?.focus({preventScroll:true})}
+  },[expanded])
   const copy = phrases[language]
   const labelFor = (id: string) => structures[id]?.[language === 'es' ? 0 : 1] ?? id.replace(/-/g, ' ')
   const [view, setView] = useState<Mode>('conduction')
@@ -163,7 +194,7 @@ export function Heart3D({ language, finding, phase, progress, playing, axisDeg,a
   const [isolate,setIsolate]=useState(false),[labels,setLabels]=useState(true)
   const [cutAxis,setCutAxis]=useState<'none'|'0'|'1'|'2'>('none')
   const [cutPosition,setCutPosition]=useState(50),[cutInvert,setCutInvert]=useState(false)
-  const [contextOpacity,setContextOpacity]=useState(.40)
+  const [contextOpacity,setContextOpacity]=useState(.31)
   const [meshes, setMeshes] = useState<Mesh[]>([])
   const [loading, setLoading] = useState(false)
   const [full, setFull] = useState(false)
@@ -228,7 +259,7 @@ export function Heart3D({ language, finding, phase, progress, playing, axisDeg,a
       setCamera(home)
       setCutAxis('none')
     } catch {
-      if (!controller.signal.aborted) {setFailed(true);setMeshes(localMeshes())}
+      if (!controller.signal.aborted) {setFailed(true);setFull(false);setSelected("");setIsolate(false);setCutAxis("none");setMeshes(localMeshes())}
     } finally {
       if (!controller.signal.aborted) setLoading(false)
     }
@@ -255,9 +286,11 @@ export function Heart3D({ language, finding, phase, progress, playing, axisDeg,a
     }
     return 0
   }
-  function activationLayer(id:string,color:Vector){
+  function activationLayer(id:string,color:Vector):Layer{
     const state=tissue.current,frame=state.activation;
     const channel=frame?(/atrium|atrial|sa-node/.test(id)?frame.atrial:id==='av-node'?(frame.ventricular.phase?frame.ventricular:frame.atrial):frame.ventricular):state;
+    if(gap==='pr' && id==='av-node')return {color:[1,.83,.25] as Vector,emission:.74}
+    if(gap==='st' && /ventricle|septum|papillary/.test(id))return {color,emission:.14,contraction:1-progress*.15}
     const base=electricalLayer(id,color,channel.phase,channel.progress,state.finding);
     return {...base,contraction:chamberContraction(id,channel.phase,channel.progress,state.finding)};
   }
@@ -273,12 +306,12 @@ export function Heart3D({ language, finding, phase, progress, playing, axisDeg,a
       if (view === 'inside' && isBody(id) && selected !== id) return {...activationLayer(id,color), opacity: contextOpacity}
       if (view === 'conduction' && !isConduction(id)) return isInternal(id) ? null : {...activationLayer(id,color), opacity: contextOpacity}
       const electrical=activationLayer(id,color)
-      if (view === 'conduction') return electrical
+      if (view === 'conduction') return selected===id ? {...electrical, color:[.26,.87,1] as Vector,emission:.65} : electrical
       if (selected === id) return { color: [0.96, 0.57, 0.32], emission: 0.12, contraction: electrical.contraction }
       return electrical
     }
     renderer.current.draw(camera, layer,clip)
-  }, [camera, aspect, meshes, selected, view, finding, phase, progress, playing, activation, clip, isolate, contextOpacity])
+  }, [camera, aspect, viewport, gap, meshes, selected, view, finding, phase, progress, playing, activation, clip, isolate, contextOpacity])
 
   function rotate(yaw: number, pitch: number) {
     setCamera(current => ({
@@ -308,9 +341,14 @@ export function Heart3D({ language, finding, phase, progress, playing, axisDeg,a
   const interactive = graphics && meshes.length > 0
   const status = view === 'conduction' && (finding === 'lbbb' ? copy.delayLeft : finding === 'rbbb' ? copy.delayRight : finding === 'af' ? copy.fibrillation : '')
 
-  return <section className="heart3d" aria-label={copy.label}>
+  return <section className="heart3d" data-expanded={expanded} data-night={night} aria-label={copy.label}>
+    <div className="atlas-actions">
+      <button type="button" ref={expandRef} aria-pressed={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?(es?'Salir de pantalla completa':'Exit full screen'):(es?'Pantalla completa':'Full screen')}</button>
+      <button type="button" aria-pressed={night} onClick={()=>setNight(v=>!v)}>{es?'Modo oscuro':'Dark mode'}</button>
+      {view!=='axis' && interactive && <button type="button" aria-pressed={labels} onClick={()=>setLabels(v=>!v)}>{es?'Etiquetas':'Labels'}</button>}
+    </div>
     <div className="heart3d-tabs" role="group" aria-label={copy.layer}>
-      {views.map((mode, index) => <button key={mode} type="button" aria-pressed={view === mode} onClick={() => { setView(mode); setSelected('') }}>{copy.modes[index]}</button>)}
+      {views.map((mode, index) => <button key={mode} type="button" aria-pressed={view === mode} onClick={() => { setView(mode); setSelected(''); setIsolate(false) }}>{copy.modes[index]}</button>)}
     </div>
     {view !== 'axis' && <label className="heart3d-picker">{language==='es'?'Atlas anatómico':'Anatomical atlas'}
       <select value={anatomySource} disabled={loading} onChange={e=>{void loadAtlas(e.target.value as 'hra'|'atlas')}}><option value="atlas">{language==='es'?'Heart Atlas · modelo principal':'Heart Atlas · main model'}</option><option value="hra">{language==='es'?'HRA · miocardio, tabique y válvulas':'HRA · myocardium, septum and valves'}</option></select>
@@ -321,33 +359,60 @@ export function Heart3D({ language, finding, phase, progress, playing, axisDeg,a
         aria-label={copy.label} onKeyDown={key}
         onPointerDown={event => {
           if (event.button !== 0) return
+          tap.current=[event.clientX,event.clientY]
           drag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY }
           event.currentTarget.setPointerCapture(event.pointerId)
         }}
-        onPointerMove={pointerMove}
-        onPointerUp={() => { drag.current = null }}
+        onPointerMove={e=>{
+          if(tap.current && Math.hypot(e.clientX-tap.current[0],e.clientY-tap.current[1])>5)tap.current=null
+          if(!tap.current)pointerMove(e)
+        }}
+        onPointerUp={event => {
+          if(tap.current && drag.current?.pointer===event.pointerId){
+            const rect=event.currentTarget.getBoundingClientRect()
+            const id=renderer.current?.pick((event.clientX-rect.left)/rect.width,(event.clientY-rect.top)/rect.height,list)
+            if(id)setSelected(id)
+          }
+          tap.current=null;drag.current = null
+        }}
         onPointerCancel={() => { drag.current = null }}
         onLostPointerCapture={() => { drag.current = null }}
         onWheel={event => { if (event.currentTarget === document.activeElement) zoom(event.deltaY > 0 ? -0.06 : 0.06) }}
       />
       {view !== 'axis' && !interactive && <img className="heart3d-poster" alt={copy.static} src={posterUrl}/>}
       {view !== 'axis' && interactive && labels && <AnatomicalLabels meshes={referenceMeshes} camera={camera} view={view} selected={selected} clip={clip} isolate={isolate} width={viewport.width} height={viewport.height} language={language} labelFor={labelFor} onSelect={setSelected}/>}
-      {view === 'axis' && <Axis degrees={axisDeg} language={language}/>}
+      {view === 'axis' && <Axis degrees={axisDeg} language={language} lead={lead}/>}
       {view !== 'axis' && interactive && (
-        <div className="heart3d-phase-hud" data-phase={phase ?? 'rest'}>
+        <div className="heart3d-phase-hud" data-phase={gap ?? phase ?? 'rest'}>
           <span className="heart3d-phase-dot" aria-hidden="true"/>
           <span>
-            {phase === 'p'
+            {gap==='pr'?(es?'Segmento PR · Conducción AV':'PR segment · AV conduction')
+              :gap==='st'?(es?'Segmento ST · Meseta ventricular':'ST segment · Ventricular plateau')
+              :phase === 'p'
               ? (language === 'es' ? 'Onda P · Despolarización auricular' : 'P wave · Atrial depolarization')
               : phase === 'qrs'
-                ? (language === 'es' ? 'Complejo QRS · Sístole ventricular' : 'QRS complex · Ventricular systole')
+                ? (language === 'es' ? 'QRS · Despolarización ventricular' : 'QRS · Ventricular depolarization')
                 : phase === 't'
                   ? (language === 'es' ? 'Onda T · Repolarización' : 'T wave · Repolarization')
-                  : (language === 'es' ? 'Diástole · En reposo' : 'Diastole · Resting')}
+                  : (language === 'es' ? 'Entre marcas' : 'Between markers')}
           </span>
         </div>
       )}
     </div>
+    {segments.length>0 && onSeek && <div className="anatomy-phases">
+      <div role="group" aria-label={es?'Explorar marcas del ECG':'Explore ECG markers'}>
+        {phaseOrder.map(key=>{
+          const segment=closestSegment(segments,key,cursor)
+          return <button key={key} type="button" aria-pressed={current?.phase===key} disabled={!segment} onClick={()=>{if(segment)onSeek((segment.start+segment.end)/2)}}>{key.toUpperCase()}</button>
+        })}
+      </div>
+      <p>{lead} · {current?`${current.phase.toUpperCase()} ≈ ${Math.round((current.end-current.start)*1000)} ms`:(es?'Elige una marca':'Pick a marker')} · {es?'PR y ST indican segmentos estimados.':'PR and ST are estimated segments.'}</p>
+    </div>}
+    {selected && view!=='axis' && <div className="atlas-selected">
+        <strong>{labelFor(selected)}</strong>
+        <button type="button" aria-pressed={isolate} onClick={()=>setIsolate(v=>!v)}>{isolate?(es?'Ver conjunto':'Show all'):(es?'Aislar':'Isolate')}</button>
+        <button type="button" aria-label={es?'Quitar selección':'Clear selection'} onClick={()=>{setSelected('');setIsolate(false)}}>×</button>
+    </div>}
     {view !== 'axis' && interactive && <div className="heart3d-camera" role="group" aria-label={language === 'es' ? 'Orientación y zoom' : 'Orientation and zoom'}>
       <div className="heart3d-angles">
         <button type="button" onClick={() => setCamera(home)}>{copy.anterior}</button>
@@ -383,7 +448,7 @@ export function Heart3D({ language, finding, phase, progress, playing, axisDeg,a
     {graphics && !full && <button className="heart3d-remote" type="button" onClick={()=>{void loadAtlas()}} disabled={loading}>{loading ? copy.busy : copy.atlas}</button>}
     {loading && <p className="heart3d-hint" role="status">{copy.busy}</p>}
     {failed && <p className="heart3d-hint" role="status">{copy.failure}</p>}
-    <p className="heart3d-credit">{interactive && !full ? copy.partial : copy.basis}{' '}
+    <p className="heart3d-credit"><a href="https://www.msdmanuals.com/professional/cardiovascular-disorders/cardiovascular-tests-and-procedures/electrocardiography" target="_blank" rel="noopener noreferrer">{es?'Ondas e intervalos · Manual MSD':'Waves and intervals · MSD Manual'}</a> · {interactive && !full ? copy.partial : copy.basis}{' '}
       <a href={anatomySource==='hra'?'https://humanatlas.io/3d-reference-library':'https://w3lld1.github.io/heart-atlas/en/anatomy/'} target="_blank" rel="noopener noreferrer">{anatomySource==='hra'?'Human Reference Atlas':copy.openAtlas}</a>
       {' · '}<a href={anatomySource==='hra'?'/anatomy/LICENSE-HRA.txt':full || !interactive ? 'https://github.com/w3lld1/heart-atlas/blob/1b9fdd321cbc517802ffff4e0f896457a4a2b9a4/LICENSE-CONTENT' : 'https://github.com/fkong7/HeartDeformNets/tree/679c11169e100fca540855921a26c3e9f81d90dd/templates/meshes'} target="_blank" rel="noopener noreferrer">{copy.reference}</a>
       {full && anatomySource==='atlas' && <>{' · '}<a href="/anatomy/LICENSES.yaml" target="_blank" rel="noopener noreferrer">BodyParts3D · Heart Atlas · CC BY-SA 4.0</a></>}

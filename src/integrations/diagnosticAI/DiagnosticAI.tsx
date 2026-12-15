@@ -8,7 +8,7 @@ import {makeDiagnosticPrompt,imageProvenance} from './prompt';
 import {pixelsFromBlob,reconstructedPixels} from './image';
 import {requestAIReview,requestHostedReview} from './client';
 type Result=Awaited<ReturnType<typeof requestAIReview>>;
-export function DiagnosticAI({item,analysis,language,recordingContext}:{item:ViewerCase;analysis:CaseAnalysis;language:'es'|'en';recordingContext?:string}) {
+export function DiagnosticAI({item,analysis,language,recordingContext,onReview}:{onReview?:(model:string,text:string)=>void;item:ViewerCase;analysis:CaseAnalysis;language:'es'|'en';recordingContext?:string}) {
  const es=language==='es',base=useMemo(()=>makeDiagnosticPrompt(analysis,language,item.clinicalContext,recordingContext),[analysis,language,item.clinicalContext,recordingContext]);
  const [prompt,setPrompt]=useState(base),[kind,setKind]=useState<ImageKind>('reconstruction'),[image,setImage]=useState<string|null>(null),[imageBusy,setImageBusy]=useState(false),[imageError,setImageError]=useState(false);
  const [model,setModel]=useState<AIModel>(AI_MODELS[0].id),[key,setKey]=useState(''),[busy,setBusy]=useState(false),[result,setResult]=useState<Result|null>(null),[error,setError]=useState(''),[copied,setCopied]=useState(false);
@@ -28,7 +28,7 @@ export function DiagnosticAI({item,analysis,language,recordingContext}:{item:Vie
   if(!image||checking||busy||imageBusy||(!(hosted&&!personal)&&!key.trim())||!prompt.trim()||inputPrompt.length>MAX_PROMPT)return;
   const id=++request.current,controller=new AbortController();abort.current=controller;setBusy(true);setError('');setResult(null);setCopied(false);
   const timer=setTimeout(()=>controller.abort(),120000);
-  try{const args={model,prompt:inputPrompt,image,language,consent:true,signal:controller.signal};const value=hosted&&!personal?await requestHostedReview(args):await requestAIReview({...args,key});if(request.current===id){setResult(value)}}
+  try{const args={model,prompt:inputPrompt,image,language,consent:true,signal:controller.signal};const value=hosted&&!personal?await requestHostedReview(args):await requestAIReview({...args,key});if(request.current===id){setResult(value);onReview?.(value.model,value.text)}}
   catch(e){if(request.current===id){setError(e instanceof Error?(e.name==='AbortError'?'timeout':e.message):'request-failed')}}
   finally{clearTimeout(timer);if(request.current===id){setBusy(false);abort.current=null}}
  }

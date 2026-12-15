@@ -43,6 +43,10 @@ import './redesign.css'
 import './brand.css'
 import './workspace.css'
 import './controls.css'
+import './evolution.css'
+import './academy.css'
+import {CrossCheck} from './ecg/CrossCheck'
+import {FormulaReview} from './ecg/FormulaReview'
 import { BrandLogo } from './BrandLogo'
 
 const researchEnabled = import.meta.env.MODE === 'research' && import.meta.env.VITE_APPROVED_RESEARCH === '1'
@@ -151,7 +155,7 @@ function Evidence({analysis, context, recordingContext, externalEvidence, onExte
 }) {
   const {language} = useLanguage()
   const prompt = makeAnalysisPrompt(analysis, language, {...context, freeText: undefined}, recordingContext)
-  return <OpenEvidencePanel language={language} prompt={prompt} localMode={localMode}
+  return <OpenEvidencePanel language={language} prompt={localMode?prompt:makeAnalysisPrompt(analysis,language,{...context,freeText:undefined},recordingContext,true)} comparison={prompt} localMode={localMode}
     value={localMode ? undefined : externalEvidence}
     onChange={localMode ? undefined : onExternalEvidence}/>
 }
@@ -199,6 +203,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
   const [activeTab, setActiveTab] = useState<'summary' | 'diagnosis' | 'context' | 'evidence' | 'report'>('summary')
   const [quizRevealed, setQuizRevealed] = useState(false)
   useEffect(() => { setQuizRevealed(false) }, [item.id, quizMode])
+  const [attempt,setAttempt]=useState("")
   const maskQuiz = !!quizMode && !quizRevealed
   const [context,setContext]=useState<ClinicalContext>(snapshot?.context??item.clinicalContext??{})
   const [axisConfirmed,setAxisConfirmed]=useState(item.captureProvenance?.userConfirmedComparable??false)
@@ -211,6 +216,10 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
   const analysis=useMemo(()=>analyzeCase(analysisItem),[analysisItem])
   const recordingContext=intake?`${ui[language].indications[intake.indication]}; ${ui[language].settings[intake.setting]}; ${language==='es'?'signos de alarma declarados':'reported warning signs'}: ${intake.safety==='clear'?'no':intake.safety==='urgent'?(language==='es'?'sí':'yes'):(language==='es'?'no se sabe':'unknown')}`:undefined
   const resolved={...item.measurements,...Object.fromEntries(analysis.measurements.map(m=>[m.key,m.value]))}
+  const [reviews,setReviews]=useState<Record<string,string>>({})
+  const [visitedEvidence,setVisitedEvidence]=useState(false)
+  useEffect(()=>{if(activeTab==='evidence')setVisitedEvidence(true)},[activeTab])
+  useEffect(()=>{if(localMode){setReviews({});setExternalEvidence(undefined)}},[localMode])
   const [externalEvidence,setExternalEvidence]=useState<ExternalEvidenceNote|undefined>(snapshot?.externalEvidence??item.externalEvidence);
   const [includeExternalEvidence,setIncludeExternalEvidence]=useState(false);
   useEffect(()=>setIncludeExternalEvidence(false),[externalEvidence]);
@@ -235,7 +244,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
     const serializedRhythmTrace=serializeTrace(item.rhythmTrace);
     const payload={
       schemaVersion:1,
-      appVersion:'v23.4',
+      appVersion:'v24.0',
       freeTextOmitted: true,
       exportedYear:new Date().getUTCFullYear(),
       language,
@@ -280,13 +289,13 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
   const duration = trace?.seconds ?? 0
   const [syncWithEcg, setSyncWithEcg] = useState(true)
   const annotated = longSelected?analysis.rhythmAnalysis?.markers:analysis.leads.find(l=>l.lead===lead)?.markers ?? item.markersByLead?.[lead] ?? item.markers
-  const markers = annotated && (playing || item.synchronized || syncWithEcg) ? annotated : undefined
+  const markers = annotated && syncWithEcg ? annotated : undefined
   const active: Marker | null = markers?.find(marker => marker.start <= cursor && marker.end >= cursor) ?? null
   const windowLength = duration > 0 ? Math.min(duration, 5) : 5
   const from = Math.max(0, Math.min(Math.floor(cursor / windowLength) * windowLength, duration - windowLength))
   const teaching=teachingCycle(cursor,resolved.rateBpm,teachingPattern)
   const teachingPlayback=teachingEnabled || (syncWithEcg && playing && !markers?.length)
-  const activePhase = teachingPlayback ? teaching.phase : markers ? active?.phase ?? manualPhase : manualPhase
+  const activePhase = teachingPlayback ? teaching.phase : markers?.length ? active?.phase ?? null : manualPhase
   const phaseProgress = teachingPlayback ? teaching.progress : active ? (cursor - active.start) / (active.end - active.start) : 0.73
   useEffect(()=>{onSnapshot?.({lead,cursor,context,longSelected,externalEvidence})},[lead,cursor,context,longSelected,externalEvidence,onSnapshot])
   const timeline = useRef(cursor)
@@ -367,7 +376,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
         {intake && <p className="case-context"><strong>{ui[language].caseContext}</strong> · {ui[language].indications[intake.indication]} · {ui[language].settings[intake.setting]}</p>}
       </div>
       <div className="viewer-heading-actions">
-        <button type="button" className="button button--primary" disabled={reportBusy || pythonState.status !== 'ready'} onClick={download}>
+        <button type="button" className="button button--primary" disabled={maskQuiz || reportBusy || pythonState.status !== 'ready'} onClick={download}>
           {reportBusy ? (language === 'es' ? 'Generando PDF…' : 'Generating PDF…') : (language === 'es' ? 'Descargar PDF' : 'Download PDF')}
         </button>
         <button type="button" className="button button--subtle" onClick={openLibrary}>
@@ -383,13 +392,14 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
 
     {maskQuiz && <section className="card quiz-banner" role="region" aria-label={language === 'es' ? 'Modo autoevaluación' : 'Self-assessment mode'}>
       <div>
+        <textarea aria-label={language==="es"?"Mi lectura":"My interpretation"} placeholder={language==="es"?"Anota ritmo, eje, intervalos y tu hipótesis antes de comparar…":"Record rhythm, axis, intervals and your interpretation…"} rows={3} value={attempt} onChange={e=>setAttempt(e.target.value)}/>
         <strong>{language === 'es' ? 'Modo Autoevaluación (Quiz) activo' : 'Quiz Mode active (diagnosis hidden)'}</strong>
         {studyMeta && <p>{studyMeta.clinicalVignette[language]}</p>}
       </div>
       <button type="button" className="button button--primary" onClick={() => setQuizRevealed(true)}>{language === 'es' ? 'Revelar diagnóstico de referencia y perlas docentes' : 'Reveal reference diagnosis & teaching points'}</button>
     </section>}
     {studyMeta && (!quizMode || quizRevealed) && <section className="card educational-reference">
-      <h2>{studyMeta.source.toUpperCase()} · {studyMeta.recordId}</h2>
+      {attempt && <p><strong>{language==="es"?"Mi lectura":"My interpretation"}</strong> · {attempt}</p>}<h2>{studyMeta.source.toUpperCase()} · {studyMeta.recordId}</h2>
       <p><strong>{studyMeta.title[language]}</strong></p>
       <p>{studyMeta.summary[language]}</p>
       {studyMeta.teachingPoints[language]?.length > 0 && <ul>{studyMeta.teachingPoints[language].map((pt, i) => <li key={i}>{pt}</li>)}</ul>}
@@ -422,7 +432,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
       )}
     </section>
 
-    <nav className="viewer-tabs" ref={tabsRef} role="tablist" aria-label={language === 'es' ? 'Secciones del visor ECG' : 'ECG viewer sections'}>
+    <nav hidden={maskQuiz} style={maskQuiz?{display:"none"}:undefined} className="viewer-tabs" ref={tabsRef} role="tablist" aria-label={language === 'es' ? 'Secciones del visor ECG' : 'ECG viewer sections'}>
       <button type="button" role="tab" aria-selected={activeTab === 'summary'} onClick={() => setActiveTab('summary')}>
         <span>{language === 'es' ? 'Resumen y trazado' : 'Summary & ECG'}</span>
       </button>
@@ -445,7 +455,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
 
     {activeTab === 'summary' && (
       <div className="viewer-tabpanel" role="tabpanel">
-        <div className="viewer-hero-grid">
+        {!maskQuiz && <div className="viewer-hero-grid">
           <ResultCard
             result={analysis.presumptive}
             conclusion={conclusionText}
@@ -457,8 +467,16 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
             onOpenContext={() => jumpToTab('context')}
           />
           {pythonState.status === 'ready' && <Management item={item} analysis={analysis}/>}
-        </div>
+        </div>}
 
+        {!maskQuiz && pythonState.result && <aside className="card math24">
+          <CrossCheck item={item} data={resolved} es={language==='es'}/>
+          <strong>{language==='es'?'Qué comprobar en el trazado':'Check on the tracing'}</strong>
+          <p>{language==='es'?'Referencia de ritmo':'Rhythm reference'} · {pythonState.result.quality.referenceLead} · {language==='es'?'P evaluable para PR en':'P evaluable for PR in'} {pythonState.result.quality.pDetectedLeads} {language==='es'?'derivaciones':'leads'}</p>
+          {pythonState.result.quality.irregular&&<p>{language==='es'?'Comprueba los RR y las ondas P. La irregularidad también puede deberse a extrasístoles, ruido o detecciones dobles.':'Verify RR and P waves. Ectopy, noise or double detections can also explain irregularity.'}</p>}
+          <p>{language==='es'?'Revisa PR, duración y forma del QRS en I, V1 y V6. Las pruebas detectaron omisiones de bloqueos AV y de rama. Una lectura automática sin alertas no los descarta.':'Check PR, QRS width and morphology in I, V1 and V6. Testing found missed AV and bundle branch blocks. An automated reading without alerts cannot exclude them.'}</p>
+        </aside>}
+        {!maskQuiz && pythonState.result && <FormulaReview data={resolved} regular={pythonState.result.quality.irregular===false && pythonState.result.derived.qtcFridericiaMs!=null} es={language==='es'}/>}
         <section className="card waveform-card" aria-label={copy.waveform}>
           <div className="card-head">
             <div className="section-title">
@@ -516,7 +534,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
           )}
         </section>
 
-        <div className="viewer-quick-links" aria-label={language === 'es' ? 'Accesos rápidos' : 'Quick navigation'}>
+        <div style={maskQuiz?{display:"none"}:undefined} className="viewer-quick-links" aria-label={language === 'es' ? 'Accesos rápidos' : 'Quick navigation'}>
           <button type="button" className="card viewer-quick-link" onClick={() => jumpToTab('diagnosis')}>
             <strong>{language === 'es' ? 'Diagnóstico diferencial y escalas' : 'Differential diagnosis & scales'}</strong>
             <span>{language === 'es' ? 'Criterios, lectura sistemática y las 12 derivaciones →' : 'Criteria, systematic reading and 12 leads →'}</span>
@@ -615,7 +633,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
             )}
             <LazyErrorBoundary language={language} onHome={onHome} resetKey={item.id}>
               <Suspense fallback={<p className="anatomy-loading" role="status">{ui[language].loadingModel}</p>}>
-                <Heart3D language={language} phase={activePhase} progress={phaseProgress} activation={teachingPlayback ? teaching : undefined} finding={teachingEnabled ? teachingPattern : item.pattern} playing={playing} axisDeg={resolved.axisDeg} allowRemote={!researchEnabled && item.origin !== 'research'}/>
+                <Heart3D lead={lead} cursor={cursor} markers={syncWithEcg && !teachingPlayback ? markers : undefined} onSeek={value=>{setPlaying(false);seek(value)}} language={language} phase={activePhase} progress={phaseProgress} activation={teachingPlayback ? teaching : undefined} finding={teachingEnabled ? teachingPattern : item.pattern} playing={playing} axisDeg={resolved.axisDeg} allowRemote={!researchEnabled && item.origin !== 'research'}/>
               </Suspense>
             </LazyErrorBoundary>
             <div className="heart-footer"><div className="phase-controls" aria-label={copy.phase}>{phases.map(phase => <button key={phase} disabled={item.pattern === 'af' && phase === 'p'} aria-pressed={activePhase === phase} onClick={() => selectPhase(phase)}>{copy.phaseLabels[phase]}</button>)}</div><button className="icon-button heart-step" aria-label={copy.nextPhase} onClick={step}><Icon name="step"/></button></div>
@@ -635,13 +653,20 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
         <p className="card tab-pending" role="status">{language === 'es' ? 'El motor está calculando las medidas. Al terminar podrás revisar el resumen clínico.' : 'The engine is calculating measurements. You will be able to review the clinical summary once finished.'}</p>
       </div>
     )}
-    {pythonState.status === 'ready' && activeTab === 'evidence' && (
-      <div className="viewer-tabpanel viewer-evidence-stack" role="tabpanel">
-        <Evidence key={item.pattern + language} localMode={localMode} analysis={analysis} context={context} externalEvidence={externalEvidence} onExternalEvidence={setExternalEvidence} recordingContext={recordingContext}/>
+    {pythonState.status === 'ready' && (activeTab === 'evidence'||visitedEvidence) && (
+      <div className="viewer-tabpanel viewer-evidence-stack" style={{display:activeTab==='evidence'?undefined:'none'}} role="tabpanel">
+        {!localMode && <section className="card compare24">
+        <h2>{language==='es'?'Comparar lecturas':'Compare readings'}</h2>
+        <p>{language==='es'?'Revisa primero los datos sin revelar la hipótesis local. Contrasta después cada respuesta con las derivaciones y las fuentes. El acuerdo entre modelos no confirma un diagnóstico.':'Review data without the local hypothesis first. Check each answer against the leads and sources. Agreement does not confirm a diagnosis.'}</p>
+        <details><summary>CardioEKG</summary>{analysis.presumptive?.summary[language]??analysis.impression[language]}</details>
+        {Object.entries({...reviews,...(externalEvidence?.text?{OpenEvidence:externalEvidence.text}:{})}).map(([model,text])=><details key={model}><summary>{model}</summary><p style={{whiteSpace:'pre-wrap'}}>{text}</p></details>)}
+        <textarea rows={3} placeholder={language==='es'?'Anota discrepancias, datos faltantes y referencias por comprobar…':'Note discrepancies, missing data and sources to check…'} aria-label={language==='es'?'Notas de contraste':'Comparison notes'}/>
+        </section>}
+        <Evidence key={item.id} localMode={localMode} analysis={analysis} context={context} externalEvidence={externalEvidence} onExternalEvidence={setExternalEvidence} recordingContext={recordingContext}/>
         {!localMode && (
           <LazyErrorBoundary language={language} onHome={onHome} resetKey={item.id}>
             <Suspense fallback={null}>
-              <DiagnosticAI item={analysisItem} analysis={analysis} language={language} recordingContext={recordingContext}/>
+              <DiagnosticAI onReview={(model,text)=>setReviews(prev=>({...prev,[model]:text}))} item={analysisItem} analysis={analysis} language={language} recordingContext={recordingContext}/>
             </Suspense>
           </LazyErrorBoundary>
         )}
@@ -661,7 +686,7 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
             </div>
           )}
           <div className="report-actions">
-            <button type="button" className="button button--primary" disabled={reportBusy || pythonState.status !== 'ready'} onClick={download}>{reportBusy ? (language === 'es' ? 'Generando PDF…' : 'Generating PDF…') : (language === 'es' ? 'Descargar informe PDF' : 'Download PDF report')}</button>
+            <button type="button" className="button button--primary" disabled={maskQuiz || reportBusy || pythonState.status !== 'ready'} onClick={download}>{reportBusy ? (language === 'es' ? 'Generando PDF…' : 'Generating PDF…') : (language === 'es' ? 'Descargar informe PDF' : 'Download PDF report')}</button>
             <button type="button" className="button button--subtle" disabled={pythonState.status !== 'ready'} onClick={exportAnonymousJson}>{language === 'es' ? 'Exportar JSON anónimo' : 'Export anonymous JSON'}</button>
           </div>
           {reportError && <p role="status">{reportError}</p>}
@@ -818,7 +843,7 @@ function App() {
     </header>
     <aside className="experimental-release" aria-label={language === 'es' ? 'Estado experimental y privacidad' : 'Experimental status and privacy'}>
       <div className="release-settings">
-        <strong className="release-version">v23.4</strong>
+        <strong className="release-version">v24.0</strong>
         <fieldset className="privacy-mode-picker">
           <legend className="sr-only">{language === 'es' ? 'Modo de consulta' : 'Consultation mode'}</legend>
           <label>
@@ -838,7 +863,7 @@ function App() {
       )}
     </aside>
     <main className={page === 'home' ? 'landing-page' : 'content case-content'} ref={viewRef} tabIndex={-1}>
-      {((page==='capture'&&intake&&intake.safety!=='clear')||(page==='viewer'&&item?.origin==='research'&&caseIntake&&caseIntake.safety!=='clear'))&&<SafetyReminder language={language}/>}
+      {((page==='capture'&&intake&&intake.safety==='urgent')||(page==='viewer'&&item?.origin==='research'&&caseIntake&&caseIntake.safety!=='clear'))&&<SafetyReminder language={language}/>}
       {page === 'home' && <Landing clinical={researchEnabled} onStart={() => openExpressCapture()} onExample={() => navigate('library')}/>}
       {page==='intake'&&pendingSample&&<p className="card educational-reference">Wave-Maven · {pendingSample.reference.caseId}: {pendingSample.reference.context[language]}</p>}
       {page === 'intake' && <Intake language={language} onBack={() => navigate('home')} onComplete={answers => {if(intake&&!window.confirm(language==='es'?'¿Descartar la captura pendiente e iniciar otra?':'Discard the pending capture and start another?'))return;setCaptureSample(pendingSample);setPendingSample(null);setCaptureKey(k=>k+1);dispatch({type:'intake',value:answers}); navigate('capture') }}/>}
@@ -848,6 +873,11 @@ function App() {
           <p>{externalBridge.context[language]}</p>
           <p>{language==='es'?'Descarga o copia la imagen/GIF en Wave-Maven y pégala o suéltala aquí abajo para estudiarla en Cardioscopio:':'Copy or download the ECG image/GIF from Wave-Maven and paste or drop it below to study it inside Cardioscope:'} <a href={externalBridge.launchUrl} target="_blank" rel="noreferrer">{externalBridge.launchUrl}</a></p>
         </article>}
+        {!captureSample && !externalBridge && <fieldset className="card triage24">
+          <legend>{language==='es'?'¿Hay signos de alarma ahora?':'Any warning signs now?'}</legend>
+          <p>{language==='es'?'Dolor torácico, disnea intensa, desmayo reciente o dificultad súbita para hablar o mover un lado del cuerpo. Si están presentes, busca atención urgente sin esperar el ECG.':'Chest pain, severe breathlessness, recent fainting or sudden speech difficulty or weakness on one side. Seek emergency care immediately if present.'}</p>
+          {(['urgent','clear','uncertain'] as const).map((s,i)=><button type="button" className="button" key={s} aria-pressed={intake.safety===s} onClick={()=>dispatch({type:'intake',value:{...intake,safety:s,warningAcknowledged:false}})}>{(language==='es'?['Sí','No','Sin confirmar']:['Yes','No','Unconfirmed'])[i]}</button>)}
+        </fieldset>}
         <ExpressIntake language={language} context={captureContext} onChangeContext={setCaptureContext} onOpenWizard={() => navigate('intake')} />
         <LazyErrorBoundary language={language} onHome={() => {dispatch({type:'discard-capture'});setCaptureSample(null);setPendingSample(null);setExternalBridge(null);navigate('home')}} resetKey={captureKey}><Suspense fallback={<p role="status">{copy.loadingCapture}</p>}>
           <Capture key={captureKey} format={intake.format} initialDocument={captureSample?.file} initialClinicalContext={Object.keys(captureContext).length?captureContext:captureSample?.clinicalContext} language={language} onDigitalCase={viewerCase=>{setExternalBridge(null);setCaptureSample(null);openCase({...viewerCase,clinicalContext:{...captureContext,...viewerCase.clinicalContext}});}} onConfirm={result => {const reference=captureSample?.reference ?? (externalBridge ? { provider: 'ECG Wave-Maven' as const, caseId: externalBridge.caseId, diagnosis: externalBridge.diagnosis, attribution: externalBridge.attribution, sourceUrl: externalBridge.launchUrl, context: externalBridge.context } : undefined);openCase({ ...result,id:reference?`wave-maven-${reference.caseId}-session`:'private-session',clinicalContext:Object.keys(captureContext).length?captureContext:result.clinicalContext,...(reference?{educationalReference:reference,title:reference.context,sourceUrl:reference.sourceUrl,attribution:{es:reference.attribution,en:reference.attribution}}:{})});setCaptureSample(null);setExternalBridge(null);}} onExit={() => {dispatch({type:'discard-capture'});setCaptureSample(null);setPendingSample(null);setExternalBridge(null);navigate('home')}}/>

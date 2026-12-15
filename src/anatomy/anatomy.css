@@ -101,3 +101,80 @@
 .heart3d .heart3d-tabs button { min-height: 44px; flex: 1 1 auto; }
 .heart3d-more > summary { cursor: pointer; padding-block: .8rem; font-weight: 700; }
 .heart3d-picker select, .heart3d-section select { max-width: 100%; min-height: 44px; }
+
+/* Interactive study view. The ECG strip and playback belong to the same
+   scroll container as the atlas, so switching view does not reset playback. */
+.heart-card .heart3d {--anatomy-active:#81193c;--anatomy-control:#fffafb;--anatomy-line:#dec9d0;--anatomy-fg:#442536}
+.heart3d .atlas-actions,.heart3d .atlas-selected,.anatomy-phases>div {display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-block:8px}
+.heart3d .atlas-actions button,.heart3d .atlas-selected button,.heart3d .anatomy-phases button{
+ border:1px solid #d9c4cd;color:#65203c;background:#fff;border-radius:9px;min-height:40px;min-width:40px;padding:7px 10px;font-size:.875rem;font-weight:650
+}
+.heart3d .atlas-actions button[aria-pressed=true],.heart3d .atlas-selected button[aria-pressed=true],.heart3d .anatomy-phases button[aria-pressed=true],
+.heart-card .heart3d .heart3d-tabs button[aria-pressed=true]{background:#791937;color:white;border-color:#791937}
+.atlas-selected strong {flex:1 1 120px;overflow-wrap:anywhere;font-size:.94rem}
+.heart3d .anatomy-phases button {flex:1 1 auto;padding:6px}
+.heart3d .anatomy-phases button:disabled{background:#f4f4f5;color:#747076;border-color:#e6dfe3;cursor:not-allowed}
+.heart3d .anatomy-phases p {font-size:.85rem;line-height:1.5;font-variant-numeric:tabular-nums;color:#624553}
+.heart3d .heart3d-tabs button,.heart3d .heart3d-camera button {border-radius:9px;font-size:.875rem}
+.heart3d .heart3d-picker,.heart3d .heart3d-more summary,.heart3d .heart3d-detail,.heart-card .heart3d-teaching-toggle,.heart3d .heart3d-more label {font-size:.9rem}
+.heart3d .heart3d-picker select {font:inherit;min-width:0;text-overflow:ellipsis}
+.heart3d .heart3d-credit,.heart3d .heart3d-hint,.heart3d .heart3d-more p {font-size:.83rem;line-height:1.55}
+.heart3d .heart3d-stage {border-radius:16px;min-height:318px;height:clamp(342px,52dvh,540px);background:radial-gradient(ellipse at 50% 48%,#354b67 0%,#17243a 54%,#0a1324 100%)}
+.heart3d .heart3d-stage:has(.heart3d-axis){height:auto;min-height:342px}
+.heart3d .heart3d-axis {padding:16px;gap:10px}
+.heart3d .heart3d-axis svg {max-height:190px;width:min(100%,230px)}
+.heart3d .heart3d-axis p {font-size:.875rem}
+.heart3d .heart3d-orientation {left:auto;right:0;transform:none;width:74px}
+.heart3d .heart3d-orientation svg {width:72px;height:62px}
+.heart3d .heart3d-orientation span {display:none}
+.heart3d .heart3d-phase-hud {left:8px;top:8px;max-width:calc(100% - 86px);font-size:.8rem;border-radius:11px}
+.heart3d-phase-hud:is([data-phase=p],[data-phase=pr],[data-phase=qrs]) .heart3d-phase-dot {background:#ffd54a;box-shadow:0 0 9px #ffdf71}
+.heart3d-phase-hud[data-phase=t] .heart3d-phase-dot {background:#65dcff;box-shadow:0 0 9px #65dcff}
+.heart3d-phase-hud[data-phase=st] .heart3d-phase-dot {background:#ffcdb9}
+.heart-card .heart3d .heart3d-reference-card{font-size:.78rem;line-height:1.08;padding:1px 3px;height:46px;overflow-wrap:anywhere;hyphens:auto;background:#081424df;color:#f6fbff;border-color:#aac7dc66}
+.heart-card .heart3d .heart3d-reference-card[aria-pressed=true] {background:#12475e;border-color:#77dafa}
+.heart3d .heart3d-apex {font-size:.8rem}
+.heart3d .heart3d-camera .heart3d-zoom {margin-left:auto}
+body:has(.heart3d[data-expanded=true]) {overflow:hidden}
+.case-content .heart-card:has(.heart3d[data-expanded=true]) {
+ position:fixed;inset:0;z-index:200;overflow:auto;overscroll-behavior:contain;max-width:none;width:100%;height:100dvh;
+ margin:0;border:0;border-radius:0;padding:max(10px,env(safe-area-inset-top)) max(10px,calc(50% - 610px)) max(24px,env(safe-area-inset-bottom));
+ background:#fffafb
+}
+.heart3d[data-expanded=true] .atlas-actions button:first-child{
+ position:fixed;bottom:max(16px,env(safe-area-inset-bottom));right:16px;z-index:10;box-shadow:0 3px 12px #170b1740
+}
+.heart3d[data-expanded=true] .heart3d-stage {height:clamp(330px,58dvh,780px)}
+.heart-card:has(.heart3d[data-expanded=true]) .heart-caption:last-child {padding-bottom:64px}
+@media(min-width:950px){
+ .heart3d[data-expanded=true]{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:0 18px;align-items:start}
+ .heart3d[data-expanded=true]>* {grid-column:2;min-width:0}
+ .heart3d[data-expanded=true] .heart3d-stage {grid-column:1;grid-row:1 / span 12;position:sticky;top:calc(13dvh + 95px)}
+ .heart3d[data-expanded=true] .heart3d-credit {grid-column:1 / -1}
+}
+@media(max-width:540px){
+ .heart3d .heart3d-tabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .heart3d .heart3d-picker {gap:3px}
+ .heart3d .heart3d-picker select {width:100%}
+ .heart3d .heart3d-angles {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+ .heart3d .heart3d-angles button {font-size:.84rem;padding:4px 6px}
+ .heart3d .heart3d-zoom {flex:1}
+ .heart3d .heart3d-zoom button {flex:1}
+}
+@media(max-height:480px){.case-content .heart-card .heart-ecg-sync {position:static}}
+/* Low-light anatomy room. Clinical tracings retain their original palette. */
+.case-content .heart-card:has(.heart3d[data-night=true]) {
+ --control-ink:#ffe6ed;--control-surface:#212f43;--control-border:#536980;--anatomy-fg:#e2eefc;
+ background:#111c2d;color:#e2eefc;border-color:#314159
+}
+.heart-card .heart3d[data-night=true]{--anatomy-fg:#e2eefc}
+.heart-card:has(.heart3d[data-night=true]) :is(.section-title h2,.section-title p,.heart-caption,.heart3d-teaching-toggle,.heart3d-teaching,.heart3d-more p,.heart3d-more label,.heart3d-more legend,.anatomy-phases p,.play-time,.teaching-scenario) {color:#e2eefc}
+.case-content .heart-card:has(.heart3d[data-night=true]) :is(.heart-sync-badge,.heart-ecg-sync,.heart3d-more,.heart3d-more summary,.phase-controls,.phase-controls button,.heart-step,select,.heart3d-section,.heart3d button:not(.heart3d-reference-card):not([aria-pressed=true])){
+ background:#212f43;color:#f0f6ff;border-color:#54667e
+}
+.case-content .heart-card:has(.heart3d[data-night=true]) :is(.phase-controls button,.heart3d button)[aria-pressed=true] {
+ background:#ffc6b4;color:#4b1421;border-color:#ffdcd0
+}
+.heart-card:has(.heart3d[data-night=true]) input {accent-color:#ff967e}
+.heart-card .heart3d .atlas-actions button {flex:1 1 auto}
+.heart3d[data-expanded=true] .atlas-actions button:first-child{max-width:calc(100vw - 32px)}

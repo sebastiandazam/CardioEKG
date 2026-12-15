@@ -1,0 +1,14 @@
+.academy-nav,.triage24,.compare24{margin:1rem 0;padding:1rem;border:1px solid #e6d6d4;border-radius:1rem;background:#fff}
+.academy-nav{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;justify-content:center}
+.academy-nav .button,.triage24 .button{min-height:44px;border:1px solid #dfc5be;padding:.6rem .9rem;background:#fff;color:#672c2c}
+.academy-nav button[aria-pressed=true],.triage24 button[aria-pressed=true]{color:white;background:#812f2b}
+.triage24{min-width:0}.triage24 legend,.compare24 summary{font-weight:650}.triage24 button{margin:.25rem}
+.compare24 details{padding:.8rem 0;border-top:1px solid #ead9d5;overflow-wrap:anywhere}
+.compare24 textarea,.quiz-banner textarea{font:inherit;width:100%;padding:.8rem;border:1px solid #dfc5be;border-radius:.7rem}
+.compare24 p{line-height:1.6}.academy-nav button:disabled{opacity:.5}
+.study-grid{align-items:start}
+.case-content .heart-card .heart-ecg-strip-wrap .plot,.case-content .heart-card .heart-ecg-strip-wrap .plot svg{height:100%!important;min-height:0!important;max-height:100%;aspect-ratio:auto}
+.case-content .heart-card .heart-ecg-strip-wrap{height:clamp(100px,18dvh,165px)}
+.crosscheck24{border-left:4px solid #ac5617;padding:1rem;background:#fff6ea;color:#653509;margin-bottom:1rem}.math24{margin:1rem 0;line-height:1.6}.math24 summary{cursor:pointer;font-weight:650}.math24 li{padding:.2rem}
+.oe-frame iframe{min-height:65vh}
+@media(max-width:550px){.academy-nav{gap:.4rem;padding:.6rem}.academy-nav .button{font-size:.88rem;padding:.5rem}.quiz-banner{flex-wrap:wrap}}

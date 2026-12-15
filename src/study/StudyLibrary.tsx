@@ -9,6 +9,7 @@ import {
   type StudyCategory,
   type StudySource,
 } from './studyCatalog';
+import {academyEntries} from './academy'
 import { WaveMavenLibrary } from '../integrations/WaveMaven.tsx';
 import type { ViewerCase } from '../cases';
 import type { ClinicalContext } from '../ecg/context';
@@ -123,6 +124,15 @@ export function StudyLibrary({
 }: StudyLibraryProps) {
   const es = language === 'es';
   const [entries, setEntries] = useState<StudyManifestEntry[]>([]);
+  const [page,setPage]=useState(0)
+  const [scope,setScope]=useState('all')
+  const [bank,setBank]=useState<StudyManifestEntry[]>([])
+  const [bankError,setBankError]=useState(false)
+  useEffect(()=>{
+    let active=true
+    fetch('./academy/index.json',{credentials:'omit'}).then(res=>res.json()).then(rows=>{if(active)setBank(academyEntries(rows))}).catch(()=>{if(active)setBankError(true)})
+    return ()=>{active=false}
+  },[])
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string>('all');
@@ -146,7 +156,16 @@ export function StudyLibrary({
     };
   }, [builtInCases]);
 
-  const filtered = filterStudyEntries(entries, query, category, source);
+  useEffect(()=>setPage(0),[query,category,source,scope])
+  const filtered = filterStudyEntries(scope==='guided'?bank.filter(x=>x.guided):scope==='bank'?bank:[...entries,...bank], query, category, source);
+  const last=Math.max(0,Math.ceil(filtered.length/12)-1)
+  const current=Math.min(page,last)
+  const controls=<div className="academy-nav">
+   <button className="button" disabled={!current} onClick={()=>setPage(current-1)}>{es?'Anterior':'Previous'}</button>
+   <span aria-live="polite">{current+1} / {last+1} · {filtered.length} {es?'casos':'cases'}</span>
+   <button className="button" disabled={current===last} onClick={()=>setPage(current+1)}>{es?'Siguiente':'Next'}</button>
+   <button className="button" disabled={!filtered.length||!!exportingId} onClick={()=>void handleSelect(filtered[Math.floor(Math.random()*filtered.length)])}>{es?'Caso al azar':'Random case'}</button>
+  </div>
 
   async function handleSelect(entry: StudyManifestEntry) {
     setExportingId(entry.id);
@@ -211,7 +230,7 @@ export function StudyLibrary({
           className={`button ${activeTab === 'open' ? 'button--primary' : 'button--subtle'}`}
           onClick={() => setActiveTab('open')}
         >
-          {es ? `Casos interactivos (${entries.length || '26+'})` : `Interactive cases (${entries.length || '26+'})`}
+          {es ? `Casos interactivos (${entries.length+bank.length || '…'})` : `Interactive cases (${entries.length+bank.length || '…'})`}
         </button>
         <button
           type="button"
@@ -235,6 +254,10 @@ export function StudyLibrary({
         </div>
       ) : (
         <>
+          <div className="academy-nav">
+          {['all','bank','guided'].map((s,i)=><button className="button" key={s} aria-pressed={scope===s} onClick={()=>setScope(s)}>{(es?['Todos','Academia · '+bank.length,'Guiados · '+bank.filter(x=>x.guided).length]:['All','Academy · '+bank.length,'Guided · '+bank.filter(x=>x.guided).length])[i]}</button>)}
+          {bankError&&<span role="alert">{es?'Banco no disponible. Recarga para reintentar.':'Bank unavailable. Reload to retry.'}</span>}
+          </div>
           <div className="study-controls">
             <div className="search-box">
               <label htmlFor="study-search">{es ? 'Buscar por diagnóstico, hallazgo, derivación o fuente' : 'Search by diagnosis, finding, lead, or dataset'}</label>
@@ -290,17 +313,18 @@ export function StudyLibrary({
 
           {loadError && <p className="ecg-r-error" role="alert">{loadError}</p>}
 
+          {controls}
           {loading ? (
             <p className="study-loading" role="status">{es ? 'Cargando casos clínicos interactivos…' : 'Loading interactive clinical cases…'}</p>
           ) : filtered.length === 0 ? (
             <p className="study-empty">{es ? 'No hay coincidencias con ese filtro. Prueba otra palabra clave en español o inglés.' : 'No cases matched this filter. Try another Spanish or English keyword.'}</p>
           ) : (
             <div className="study-grid">
-              {filtered.map(entry => {
+              {filtered.slice(current*12,current*12+12).map(entry => {
                 const demoText = entry.clinicalContext ? formatDemographics(entry.clinicalContext, language) : '';
                 return (
                   <article key={entry.id} className="card study-card">
-                    <div className="study-card-badges">
+                    <div className="study-card-badges">{entry.guided&&<span className="tag">{es?"Guiado":"Guided"}</span>}
                       <span className={`tag tag--${entry.source}`}>{sourceLabels[entry.source]}</span>
                       <span className={`tag tag--diff tag--${entry.difficulty}`}>
                         {entry.difficulty === 'basic' ? (es ? 'Básico' : 'Basic') : entry.difficulty === 'intermediate' ? (es ? 'Intermedio' : 'Intermediate') : (es ? 'Avanzado' : 'Advanced')}
@@ -321,7 +345,7 @@ export function StudyLibrary({
                         disabled={exportingId === entry.id}
                         onClick={() => void handleSelect(entry)}
                       >
-                        {exportingId === entry.id ? (es ? 'Abriendo…' : 'Opening…') : (es ? 'Estudiar en Cardioscopio' : 'Study in Cardioscope')}
+                        {exportingId === entry.id ? (es ? 'Abriendo…' : 'Opening…') : (es ? 'Analizar con CardioEKG' : 'Analyze with CardioEKG')}
                       </button>
                       <button
                         type="button"
@@ -346,6 +370,7 @@ export function StudyLibrary({
               })}
             </div>
           )}
+          {filtered.length>12&&<div onClick={()=>document.querySelector(".study-controls")?.scrollIntoView()}>{controls}</div>}
         </>
       )}
     </section>

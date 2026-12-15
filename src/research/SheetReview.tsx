@@ -65,6 +65,18 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
   const activeDisabled = Boolean(disabledLeads[active]);
   const pulseMm = pulseGainMm(source.structure, source.paper, source.gridReference);
   const pulseMismatch = pulseMm !== null && Math.abs(pulseMm - source.gain) > source.gain * .15;
+  const printed = source.printedCalibration;
+  const scaleConflict = printed?.reviewSpeed || printed?.reviewGain || pulseMismatch ||
+    (printed?.speed && printed.speed !== source.speed) || (printed?.gain && printed.gain !== source.gain);
+  const [checkedScale, setCheckedScale] = useState(false);
+  useEffect(() => setCheckedScale(false), [source.fingerprint, source.speed, source.gain, printed, pulseMismatch, source.calibrationByLead, source.disabledLeads, source.includeLong]);
+  const activeScale = source.calibrationByLead?.[active] ?? { speed: source.speed, gain: source.gain };
+  function applyScale(scale?: { speed: 25 | 50; gain: 5 | 10 | 20 }) {
+    const calibrationByLead = { ...source.calibrationByLead };
+    if (scale) calibrationByLead[active] = scale;
+    else delete calibrationByLead[active];
+    onChange({ ...source, calibrationByLead });
+  }
   const placedBy = source.sources?.[active];
   const placedText = !placedBy ? '' : es
     ? ({ label: 'ubicada por su etiqueta impresa', learned: 'ubicada según tus correcciones anteriores', ink: 'ubicada sobre el trazado detectado', template: 'posición estándar: no se detectó el trazado; ajústala' } as const)[placedBy]
@@ -141,7 +153,7 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
     setMode('move');
   }
 
-  const canAdvance = regionsVisible
+  const canAdvance = regionsVisible && (!scaleConflict || checkedScale)
     && (enabledLeads.length > 0 || enabledLong)
     && source.ocrStatus !== 'working'
     && (bulkConfirmation || (confirmedEnabled === enabledLeads.length && (!enabledLong || Boolean(source.confirmed['II-long']))));
@@ -336,6 +348,12 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
         {source.ocrStatus === 'working' && <button type="button" className="ecg-r-quiet" onClick={() => onChange({ ...source, ocrStatus: 'failed' })}>
           {es ? 'Continuar sin leer las etiquetas' : 'Continue without reading labels'}
         </button>}
+        {source.ocrStatus !== 'working' && scaleConflict && <div className="ecg-r-error">
+          <p role="status">{es
+            ? 'Las escalas detectadas difieren o no son compatibles. Revisa el pulso, la velocidad y la ganancia en el original. Si cambian entre derivaciones, corrige cada una en Opciones avanzadas.'
+            : 'Detected scales conflict or are unsupported. Check the pulse, speed and gain on the original. For mixed scales, adjust each lead under Advanced options.'}</p>
+          <label><input type="checkbox" checked={checkedScale} onChange={e => setCheckedScale(e.target.checked)} /> {es ? 'Verifiqué las escalas de las derivaciones incluidas' : 'I verified the scales for all included leads'}</label>
+        </div>}
         <button type="button" className="ecg-r-primary ecg-reconstruct-cta" disabled={!canAdvance} onClick={() => reconstruct(bulkConfirmation ? { ...source, confirmed: Object.fromEntries(enabledVisible.map(lead => [lead, true])) } : source)}>
           {bulkConfirmation ? (es ? 'Aceptar todos y reconstruir' : 'Accept all and reconstruct') : (es ? 'Reconstruir zonas confirmadas' : 'Reconstruct confirmed regions')}
         </button>
@@ -366,9 +384,16 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
 
       <fieldset className="ecg-r-calibration"><legend>{es ? 'Calibración impresa' : 'Printed calibration'}</legend>
         <div className="ecg-r-fields">
-          <label>{es ? 'Velocidad' : 'Speed'}<select value={source.speed} onChange={e => onChange({ ...source, speed: Number(e.target.value) as 25 | 50 })}><option value={25}>25 mm/s</option><option value={50}>50 mm/s</option></select></label>
-          <label>{es ? 'Ganancia' : 'Gain'}<select value={source.gain} onChange={e => onChange({ ...source, gain: Number(e.target.value) as 5 | 10 | 20 })}>{[5, 10, 20].map(value => <option value={value} key={value}>{value} mm/mV</option>)}</select></label>
+          <label>{es ? 'Velocidad' : 'Speed'}<select value={source.speed} onChange={e => onChange({ ...source, speedEdited: true, speed: Number(e.target.value) as 25 | 50 })}><option value={25}>25 mm/s</option><option value={50}>50 mm/s</option></select></label>
+          <label>{es ? 'Ganancia' : 'Gain'}<select value={source.gain} onChange={e => onChange({ ...source, gainEdited: true, gain: Number(e.target.value) as 5 | 10 | 20 })}>{[5, 10, 20].map(value => <option value={value} key={value}>{value} mm/mV</option>)}</select></label>
         </div>
+        {enabledVisible.some(lead => source.calibrationByLead?.[lead]) &&
+          <p className="ecg-r-muted" role="status">{es ? 'Escalas individuales · ' : 'Lead overrides · '}
+            {enabledVisible.flatMap(lead => {
+              const scale = source.calibrationByLead?.[lead];
+              return scale ? [leadName(lead,language) + ' ' + scale.speed + ' mm/s, ' + scale.gain + ' mm/mV'] : [];
+            }).join(' · ')}
+          </p>}
         {pulseMm !== null && <p className={pulseMismatch ? 'ecg-r-error' : 'ecg-r-muted'}>
           {es ? `Pulso de calibración: ≈ ${pulseMm} mm/mV${pulseMismatch ? ' (no coincide con la ganancia)' : ' ✓'}` : `Calibration pulse: ≈ ${pulseMm} mm/mV${pulseMismatch ? ' (mismatch with gain)' : ' ✓'}`}
         </p>}
@@ -395,9 +420,21 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
         </div>}
 
         <label className="ecg-r-select">{es ? 'Ganancia precordial (V1–V6)' : 'Precordial gain (V1–V6)'}
-          <select value={source.calibrationByLead?.V1?.gain ?? source.gain} onChange={e => { const gain = Number(e.target.value) as 5 | 10 | 20; onChange({ ...source, calibrationByLead: { ...source.calibrationByLead, ...Object.fromEntries(['V1', 'V2', 'V3', 'V4', 'V5', 'V6'].map(lead => [lead, { speed: source.speed, gain }])) } }); }}>{[5, 10, 20].map(value => <option value={value} key={value}>{value} mm/mV</option>)}</select>
+          <select value={source.calibrationByLead?.V1?.gain ?? source.gain} onChange={e => { const gain = Number(e.target.value) as 5 | 10 | 20; onChange({ ...source, calibrationByLead: { ...source.calibrationByLead, ...Object.fromEntries(leads.slice(6).map(lead => [lead, { speed: source.calibrationByLead?.[lead]?.speed ?? source.speed, gain }])) } }); }}>{[5, 10, 20].map(value => <option value={value} key={value}>{value} mm/mV</option>)}</select>
         </label>
 
+        {regionsVisible && !activeDisabled && <fieldset className="ecg-r-calibration">
+          <legend>{leadName(active, language)} · {es ? 'Escala individual' : 'Lead scale'}</legend>
+          <div className="ecg-r-fields">
+            <label>{es ? 'Velocidad' : 'Speed'}<select value={activeScale.speed} onChange={e => applyScale({ ...activeScale, speed: Number(e.target.value) as 25 | 50 })}>
+              {[25,50].map(v => <option key={v} value={v}>{v} mm/s</option>)}
+            </select></label>
+            <label>{es ? 'Ganancia' : 'Gain'}<select value={activeScale.gain} onChange={e => applyScale({ ...activeScale, gain: Number(e.target.value) as 5 | 10 | 20 })}>
+              {[5,10,20].map(v => <option key={v} value={v}>{v} mm/mV</option>)}
+            </select></label>
+          </div>
+          {source.calibrationByLead?.[active] && <button type="button" className="ecg-r-quiet" onClick={() => applyScale()}>{es ? 'Usar escala general' : 'Use sheet scale'}</button>}
+        </fieldset>}
         <button type="button" className="ecg-r-secondary" onClick={onCalibrate}>{es ? 'Calibrar cuadrícula una vez' : 'Calibrate grid once'}</button>
         {source.gridReference && <p className="ecg-r-muted">{es ? 'Referencia de 5 × 5 mm confirmada para todo el registro.' : '5 × 5 mm reference confirmed for the recording.'}</p>}
 

@@ -36,7 +36,9 @@ export interface SheetSource {
   sources?: Record<CaptureLead, LeadSource>;
   layoutInferred?: boolean;
   /** Speed and gain read from the printed text by OCR, if any. */
-  printedCalibration?: { speed?: 25 | 50; gain?: 5 | 10 | 20 };
+  printedCalibration?: import('./labels').PrintedCalibration;
+  speedEdited?: boolean;
+  gainEdited?: boolean;
   includeLong: boolean;
   stage: 'regions' | 'capture'; ocrStatus: 'working' | 'ready' | 'failed'; ocrProgress: number;
 }
@@ -154,7 +156,7 @@ export function SheetInput({ language, source, onChange, initialDocument, onDigi
             }
           : applyLeadLabels(crops, hits);
         // Printed "25 mm/s, 10 mm/mV" sets speed and gain unless the user already chose them for this file.
-        emit({ ...currentSource.current, ...refined, ...(calibration.speed && !previous ? { speed: calibration.speed } : {}), ...(calibration.gain && !previous ? { gain: calibration.gain } : {}), printedCalibration: calibration, confirmed: {}, ocrStatus: 'ready', ocrProgress: 1, revision: ++revision.current });
+        emit({ ...currentSource.current, ...refined, ...(calibration.speed && !previous && !currentSource.current.speedEdited ? { speed: calibration.speed } : {}), ...(calibration.gain && !previous && !currentSource.current.gainEdited ? { gain: calibration.gain } : {}), printedCalibration: calibration, confirmed: {}, ocrStatus: 'ready', ocrProgress: 1, revision: ++revision.current });
       } catch {
         if (!control.signal.aborted && currentSource.current?.fingerprint === fingerprint && currentSource.current.ocrStatus === 'working') emit({ ...currentSource.current, ocrStatus: 'failed' });
       }

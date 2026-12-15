@@ -135,9 +135,11 @@ export function systematicReading(input: ReadingInput): SystematicReading {
     qtc = input.qtcMsOverride===undefined?Math.round(values.qtMs / Math.cbrt(60 / rate)):Math.round(input.qtcMsOverride!);
     // Same scale as the rule engine: borderline from 450 (men) / 460 ms; prolonged from 470 (men) / 480 ms; >= 500 high risk.
     const borderline = male ? 450 : 460, prolonged = male ? 470 : 480;
-    const status: ReadingStatus = qtc >= prolonged || qtc <= 340 ? 'meets' : qtc >= borderline ? 'suggests' : 'normal';
-    const label = qtc >= 500 ? L('marcadamente prolongado (≥ 500 ms)', 'markedly prolonged (≥ 500 ms)') : qtc >= prolonged ? L('prolongado', 'prolonged') : qtc >= borderline ? L('limítrofe', 'borderline') : qtc <= 340 ? L('corto (≤ 340 ms)', 'short (≤ 340 ms)') : L('normal', 'normal');
-    state(intervals, { text: L(`QT ${values.qtMs} ms; QTc (Fridericia) ${qtc} ms: ${label.es}${!male && !female ? ' (sexo no indicado: se usan los umbrales femeninos)' : ''}.`, `QT ${values.qtMs} ms; QTc (Fridericia) ${qtc} ms: ${label.en}${!male && !female ? ' (sex not given: female thresholds used)' : ''}.`),
+    // Never assign a sex by default when the two reference intervals disagree.
+    const dependsOnSex = !male && !female && ((qtc >= 450 && qtc < 460) || (qtc >= 470 && qtc < 480));
+    const status: ReadingStatus = dependsOnSex ? 'suggests' : qtc >= prolonged || qtc <= 340 ? 'meets' : qtc >= borderline ? 'suggests' : 'normal';
+    const label = dependsOnSex ? L('clasificación dependiente del sexo de referencia', 'classification depends on reference sex') : qtc >= 500 ? L('marcadamente prolongado (≥ 500 ms)', 'markedly prolonged (≥ 500 ms)') : qtc >= prolonged ? L('prolongado', 'prolonged') : qtc >= borderline ? L('limítrofe', 'borderline') : qtc <= 340 ? L('corto (≤ 340 ms)', 'short (≤ 340 ms)') : L('normal', 'normal');
+    state(intervals, { text: L(`QT ${values.qtMs} ms; QTc (Fridericia) ${qtc} ms: ${label.es}${!male && !female ? ' (sexo no indicado)' : ''}.`, `QT ${values.qtMs} ms; QTc (Fridericia) ${qtc} ms: ${label.en}${!male && !female ? ' (sex not given)' : ''}.`),
       status, criterion: L('Limítrofe desde 450 ms (hombres) o 460 ms (mujeres); prolongado desde 470/480 ms; ≥ 500 ms alto riesgo; corto ≤ 340 ms.', 'Borderline from 450 ms (men) or 460 ms (women); prolonged from 470/480 ms; ≥ 500 ms high risk; short ≤ 340 ms.'), referenceIds: ['aha-qt', 'aha-tdp', 'esc-va'], urgent: qtc >= 500 },
       status !== 'normal' ? L(`QTc ${label.es} (${qtc} ms)`, `${label.en} QTc (${qtc} ms)`) : undefined);
   } else if (preexcited && values.qtMs !== null) {

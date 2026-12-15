@@ -841,6 +841,7 @@ export function presumptiveDiagnosis(kb: KnowledgeBase, features: Features, cont
     differentials,
     cannotExclude: topCannotExclude,
     allResults: all,
+    criterionDetails: preDetails,
     features,
     context,
     isNormal,

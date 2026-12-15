@@ -391,10 +391,34 @@ def measure_traces(traces, rhythm_trace=None, rhythm_lead=None, measurement_wind
     def median(values):
         v = [float(x) for x in values if x is not None and np.isfinite(x)]
         return float(np.median(v)) if v else None
-    short_ref = results.get('II') or next(iter(results.values()), rhythm_result)
+    reference = 'II' if 'II' in results else next(iter(results), rhythm_lead)
+    initial_reference = reference
+    # Compare actual R locations, not just average rates. Never combine sequential strips.
+    if simultaneous and not rhythm_result and len(results) >= 6:
+        peaks = {k: d['peaksSeconds'] for k, d in details.items() if len(d['peaksSeconds']) >= 4}
+        def agreement(a, b):
+            i = j = hits = 0
+            while i < len(a) and j < len(b):
+                if abs(a[i]-b[j]) <= .06:
+                    hits += 1
+                    i += 1
+                    j += 1
+                elif a[i] < b[j]:
+                    i += 1
+                else:
+                    j += 1
+            return 2 * hits / (len(a)+len(b))
+        if len(peaks) >= 6:
+            scores = {k: float(np.median([agreement(a,b) for l,b in peaks.items() if l != k])) for k,a in peaks.items()}
+            best = max(scores, key=scores.get)
+            if scores[best] >= .90 and scores.get(reference,0) < .85 and scores[best]-scores.get(reference,0) >= .12:
+                reference = best
+    short_ref = results.get(reference) or rhythm_result
     ref = rhythm_result or short_ref
     cv = ref['ritmo']['CV_pct']
-    prs = [results[k]['intervalos']['PR'] for k,d in details.items() if d['pMv'] is not None]
+    pr_leads = [k for k,d in details.items() if d['pMv'] is not None
+                and results[k]['intervalos'].get('PR') is not None and np.isfinite(results[k]['intervalos']['PR'])]
+    prs = [results[k]['intervalos']['PR'] for k in pr_leads]
     pr_iqr = float(np.percentile(prs, 75) - np.percentile(prs, 25)) if len(prs) >= 3 else 0.0
     irregular = np.isfinite(cv) and (cv > 14.5 or (cv > 10.0 and not (len(prs) >= 3 and pr_iqr < 25.0)))
     flutter_info = ref['calidad'].get('flutter', {})
@@ -423,13 +447,20 @@ def measure_traces(traces, rhythm_trace=None, rhythm_lead=None, measurement_wind
         for arr in markers.values(): arr[:] = [m for m in arr if m['phase'] != 'p']
     warn = ['Las marcas proyectan límites del latido mediano sobre los picos R; la onda T delimita inicio por curvatura y fin por fusión tangente-curvatura.',
             'Las derivaciones se analizan independientemente; el eje requiere ajuste coherente de las derivaciones de miembros.']
+    if reference != initial_reference:
+        warn.append(f'Picos R discordantes en {initial_reference}. Referencia de frecuencia y ritmo por concordancia temporal: {reference}. Verifica los latidos.')
     if irregular: warn.append('Ritmo irregular: PR y eje no evaluables con el latido mediano.')
     if flutter_suspected: warn.append(f"Actividad auricular rápida compatible con ondas F de flutter (~{flutter_info.get('atrial_rate_bpm')} lpm): ondas P automáticas suprimidas.")
-    if len(prs) < 3: warn.append('P/PR no evaluable: apoyo insuficiente en tres derivaciones.')
+    if len(prs) < 3:
+        warn.append(f'P/PR no evaluable: solo {len(prs)} de {len(results)} derivaciones con apoyo local. Se requieren al menos tres.')
+    elif pr is not None:
+        warn.append(f'PR estimado por mediana en {len(prs)} de {len(results)} derivaciones ({", ".join(pr_leads)}). Rango intercuartílico: {pr_iqr:.0f} ms.')
+    if has_av_dissociation: warn.append('PR no evaluable por posible disociación AV.')
     if ref['ritmo']['RR_medio'] < 500: warn.append('RR medio inferior a 500 ms: P y PR automáticos no evaluables por posible superposición con la onda T precedente.')
     for res in list(results.values()) + ([rhythm_result] if rhythm_result else []):
         for warning in res['calidad']['avisos']:
-            if not warning.startswith('Solo 1 derivaciones') and warning not in warn:
+            # Each pass receives exactly one lead. Do not present its lead count as a global warning.
+            if not warning.startswith(('Solo 1 derivaciones', 'P medible en solo ')) and warning not in warn:
                 warn.append(warning)
     warn.extend(failures)
     all_supported = [k for k,d in details.items() if d['completeBeatCount'] >= 1 and np.isfinite(d['qrsMs']) and np.isfinite(d['noiseMv']) and d['noiseMv'] < .03]
@@ -476,10 +507,12 @@ def measure_traces(traces, rhythm_trace=None, rhythm_lead=None, measurement_wind
         warn.append('QRS local discordante sin otra derivación cercana (20 ms): ' + ', '.join(excluded_qrs) + '; revisar sus límites.')
     if len(supported) >= 2 and not qrs_consensus:
         warn.append('No hay acuerdo entre duraciones locales de QRS; medida global no evaluable.')
-    qt_vals = [float(r['intervalos']['QT_tangente']) for r in results.values()
-               if r['intervalos'].get('QT_tangente') is not None and np.isfinite(r['intervalos']['QT_tangente'])]
+    qt_by_lead = {k: float(r['intervalos']['QT_tangente']) for k,r in results.items()
+               if r['intervalos'].get('QT_tangente') is not None and np.isfinite(r['intervalos']['QT_tangente'])}
+    qt_vals = list(qt_by_lead.values())
     qt_med = float(np.median(qt_vals)) if qt_vals else None
-    qt_clean = [q for q in qt_vals if qt_med is None or q <= qt_med + 55.0]
+    qt_leads = [k for k,q in qt_by_lead.items() if qt_med is None or q <= qt_med + 55.0]
+    qt_clean = [qt_by_lead[k] for k in qt_leads]
     qt_ms = (float(np.percentile(qt_clean, 75)) if len(qt_clean) >= 4
              else float(np.median(qt_clean)) if qt_clean else qt_med)
     measurements = dict(rateBpm=short_ref['ritmo']['FC_media'], prMs=pr,
@@ -487,8 +520,7 @@ def measure_traces(traces, rhythm_trace=None, rhythm_lead=None, measurement_wind
         qtMs=qt_ms, axisDeg=axis)
     if aligned:
         measurements['qrsMs'] = aligned['qrsMs']
-    reference = 'II' if 'II' in results else next(iter(results), rhythm_lead)
-    measurement_leads = {k: ([reference] if k == 'rateBpm' else list(areas) if k == 'axisDeg' else qrs_selected if k == 'qrsMs' else list(results))
+    measurement_leads = {k: ([reference] if k == 'rateBpm' else list(areas) if k == 'axisDeg' else qrs_selected if k == 'qrsMs' else pr_leads if k == 'prMs' else qt_leads)
                          for k, value in measurements.items() if value is not None}
     ref_din = ref.get('dinamica', {})
     ref_found, ref_tested = (int(v) for v in ref['calidad']['P_detectada_por_latido'].split('/'))
@@ -636,7 +668,7 @@ def measure_traces(traces, rhythm_trace=None, rhythm_lead=None, measurement_wind
             derived = dict(qtcFridericiaMs=None, qtcBazettMs=None, qtcBogossianMs=qt_bogossian / rr_seconds**(1/3))
     return limpio(dict(schemaVersion=1, ok=True, engine='ecg_analisis-signals-v3.2', estimate=estimate, manualMeasurements=manual, derived=derived,
         rhythmEstimate=rhythm_estimate,
-        quality=dict(refinement=dict(attempts=attempts,selected='consenso-local',reason='QRS con corroboración local de 20 ms; reintentos solo en fallos o límites truncados, elegidos por repetibilidad y distorsión de señal.',excludedLeads=excluded_qrs,retries=retry_summary,simultaneousAligned=bool(aligned)), warnings=warn, irregular=bool(irregular), analyzedLeads=list(results), referenceLead=rhythm_lead if rhythm_result else ('II' if 'II' in results else next(iter(results))),
+        quality=dict(refinement=dict(attempts=attempts,selected='consenso-local',reason='QRS con corroboración local de 20 ms; reintentos solo en fallos o límites truncados, elegidos por repetibilidad y distorsión de señal.',excludedLeads=excluded_qrs,retries=retry_summary,simultaneousAligned=bool(aligned)), warnings=warn, irregular=bool(irregular), analyzedLeads=list(results), referenceLead=rhythm_lead if rhythm_result else reference,
                      pDetectedLeads=len(prs), rrCvPct=cv)))
 
 

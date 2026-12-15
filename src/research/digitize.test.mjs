@@ -262,3 +262,15 @@ test('ignores detached below-baseline printed lead label (e.g. aVR) instead of t
  assert.ok(maxYInLabelZone < y0, `Expected trace above label (${y0}), got ${maxYInLabelZone}`);
 });
 
+test('blue pen extraction preserves narrow ECG peaks without following the red grid', () => {
+  const {rgba,width,height,points} = photo();
+  for(let i=0;i<rgba.length;i+=4) if(rgba[i]===27) rgba.set([16,45,210,255],i);
+  const trace=digitize(rgba,width,height,calibration);
+  assert.equal(trace.warningCode,undefined);
+  assert.ok(trace.points.reduce((sum,y,x)=>sum+Math.abs(y-points[x]),0)/width<3);
+});
+test('warns for a narrow off-image peak even if path search bridges its missing tip', () => {
+  const {rgba,width,height} = photo();
+  for(const x of [10,11]) for(let y=0;y<92;y++) rgba.set([16,16,16,255],(y*width+x)*4);
+  assert.equal(digitize(rgba,width,height,calibration).warningCode,'clippedTrace');
+});

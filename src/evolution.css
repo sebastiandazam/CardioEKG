@@ -1,0 +1,78 @@
+/* CardioEKG · keep diagnostic paper and capture colours independent of chrome. */
+:root {--brand-gradient:linear-gradient(110deg,#771534,#b82046 78%,#c4313b); --control-radius:10px}
+body {background:radial-gradient(ellipse at 88% 0%,#ffece7,transparent 45rem),#fcf9f9}
+.topbar,.site-footer {background:#fffdfdf7; border-image:none; border-color:#ead9df; border-width:1px}
+.landing-page {max-width:1620px;margin:auto}
+.landing-page .landing-hero {border:0;border-radius:22px;box-shadow:0 12px 34px #57152817;min-height:clamp(470px,40vw,620px)}
+.landing-hero .hero-shade {background:linear-gradient(110deg,#230d2eea 0%,#510b2ea8 50%,#510d2922 100%)}
+.landing-hero .landing-content {padding:clamp(45px,5vw,86px) 5.5%; z-index:1;width:max-content;max-width:100%}
+.landing-page .landing-content h1 {font-size:clamp(54px,7.3vw,116px);line-height:.91;letter-spacing:-.048em}
+.landing-page .landing-content h1 strong {letter-spacing:-.06em}
+.landing-page .landing-content h1 em {color:#ffc6a8;margin-top:.04em}
+.landing-content>p {max-width:min(41ch,47vw);line-height:1.55;font-size:clamp(1rem,1.3vw,1.25rem)}
+.landing-actions button {padding:14px 20px;font-size:1rem}
+.landing-actions .landing-start {color:#681334;background:#fff5ee}
+.landing-actions .landing-try {background:#420e2480;color:white}
+.heart-illustration {position:absolute;pointer-events:none;right:0;top:50%;transform:translateY(-50%);width:45%;height:94%;display:grid;place-items:center;isolation:isolate}
+.heart-illustration img,.heart-illustration svg,.heart-orbit {position:absolute}
+.heart-illustration img {width:90%;height:92%;object-fit:contain;filter:drop-shadow(0 22px 25px #3f081863)}
+.heart-illustration svg {width:108%;right:0;bottom:8%;mask-image:linear-gradient(90deg,transparent,#000 17%,#000 93%,transparent)}
+.heart-orbit {width:68%;aspect-ratio:1;border:1px solid #ffe7d755;border-radius:50%;box-shadow:0 0 0 28px #ffddd611,0 0 0 64px #ffe7dc0a;background:radial-gradient(circle,#ffb38380,transparent 70%)}
+.illustration-credit {position:absolute;right:18px;bottom:12px;color:white;background:#37071d8c;font-size:.76rem;text-underline-offset:3px;padding:4px 8px;border-radius:6px;z-index:2}
+.landing-page .landing-process {background:none;padding-inline:4%;column-gap:3%}
+.landing-page .process-steps li {background:none;border-radius:0;padding:14px 2px 0;border:0;border-top:2px solid #b73957}
+.process-steps li h3 {font-size:1.06rem}
+.process-steps li p,.landing-page .landing-privacy {font-size:.94rem;line-height:1.58}
+.landing-page .landing-privacy {background:#fff;border-color:#eadce0}
+@media(max-width:920px){
+ .landing-page .landing-process {grid-template-columns:1fr;row-gap:18px}
+ .landing-page .landing-privacy {grid-column:1}
+ .landing-actions button {padding:12px;font-size:.9rem}
+}
+@media(max-width:730px){
+ .landing-page .landing-hero {min-height:0;border-radius:16px}
+ .landing-hero .landing-content {padding:32px 5% 24px;width:100%;max-width:100%;min-width:0}
+ .landing-page .landing-content h1 {font-size:clamp(34px,12vw,74px)}
+ .landing-content>p {max-width:39ch;margin-top:20px}
+ .landing-content .landing-actions {margin-top:18px;gap:10px}
+ .landing-content .landing-actions button {font-size:.9rem;padding:12px 10px}
+ .heart-illustration {inset:auto;position:relative;order:2;transform:none;width:100%;height:clamp(168px,46vw,230px);margin-bottom:18px}
+ .heart-illustration img {height:108%}
+ .heart-illustration svg {bottom:0}
+ .heart-orbit {width:auto;height:86%}
+ .illustration-credit {bottom:6px;right:10px}
+ .landing-page .process-steps {grid-template-columns:1fr}
+ .landing-page .landing-process {padding-top:26px}
+}
+@media(max-width:390px){.landing-content .landing-actions button {width:100%;justify-content:center}}
+
+/* Task-oriented reading workspace */
+.case-content .card:not(.case-bar,.result-card,.heart-card){background:#fff;border-color:#e9dce0;box-shadow:0 4px 16px #47112505}
+.case-content .viewer-tabs,.case-content .analysis-subtabs {background:#f4ecee;border-color:#e7dadd;gap:5px;scroll-snap-type:x proximity}
+.case-content :is(.viewer-tabs,.analysis-subtabs) button{scroll-snap-align:start;font-size:.89rem}
+.case-content :is(.viewer-tabs,.analysis-subtabs) button[aria-selected=true] {background:#fff;color:#831634;box-shadow:0 2px 6px #64142d12;border-color:#dbb8c6}
+.case-content .measurements--strip .measure {border:1px solid #e6d9df;border-radius:14px;background:white;box-shadow:0 3px 10px #59133006}
+.measurements--strip .measure strong,.play-time {font-variant-numeric:tabular-nums}
+.case-content .viewer-quick-link.card {border-radius:14px}
+.case-content .heart-card {overflow:visible;background:#fff;border-color:#e6d9df;animation:none}
+.case-content .heart-ecg-sync {position:sticky;top:0;z-index:6;background:#fffbfb;border-color:#e8ced5;box-shadow:0 5px 15px #3f112315;gap:4px;padding:6px}
+.heart-card .heart-ecg-strip-wrap {height:clamp(68px,13dvh,118px);min-height:64px}
+@media(max-width:820px){
+ .mobile-bottom-nav {background:#fffcfcf5;border-color:#e5d0d8;box-shadow:0 -4px 16px #59122a0a}
+ .mobile-bottom-nav button[aria-current=page] {background:#f8e3e8;color:#821539}
+ .case-content .heart-card {padding:10px;margin-bottom:16px}
+ .case-content .heart-playback {gap:6px;min-width:0;flex-wrap:wrap}
+ .heart-playback input[type=range] {min-width:48px;flex:1 1 48px}
+}
+@media(prefers-reduced-motion:no-preference) {
+ @keyframes cardio-enter {from{opacity:.15;transform:translateY(8px)}to{opacity:1;transform:none}}
+ @keyframes cardio-fade {from{opacity:.35}to{opacity:1}}
+ @keyframes cardio-scan {from{stroke-dashoffset:150}to{stroke-dashoffset:-850}}
+ .ecg-sweep {stroke-dasharray:150 850;filter:drop-shadow(0 0 4px #ffe0a5);animation:cardio-scan 2.25s ease-in-out 2}
+ .landing-content,.process-steps li,.intake-sheet,.atlas-selected {animation:cardio-enter .36s ease-out}
+ .viewer-tabpanel,.heart-illustration img,.case-content .viewer-quick-link {animation:cardio-fade .25s ease-out}
+ .process-steps li:nth-child(2){animation-duration:.46s}
+ .process-steps li:nth-child(3){animation-duration:.56s}
+ .landing-actions button,.viewer-quick-link,.library-case {transition:transform .18s ease-out,box-shadow .18s ease-out}
+ @media(hover:hover){.landing-actions button:hover,.viewer-quick-link:hover,.library-case:hover {transform:translateY(-2px);box-shadow:0 7px 15px #43081a18}}
+}

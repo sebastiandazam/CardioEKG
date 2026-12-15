@@ -46,20 +46,27 @@ export function ResultCard({
   }
 
   const p = result?.primary;
-  const urgencyClass = p ? `is-${p.urgency}` : 'is-neutral';
+  const unresolved = result?.resolution === 'insufficient-to-differentiate' && !!p && !!result.competing.length;
+  const pool = p && result ? [p, ...result.competing, ...result.concurrent] : [];
+  const urgency = pool.some(x => x.status === 'met' && x.urgency === 'emergent') ? 'emergent'
+    : pool.some(x => x.status === 'met' && x.urgency === 'urgent') ? 'urgent' : p?.urgency;
+  const urgencyClass = urgency ? `is-${urgency}` : 'is-neutral';
   const why = p
     ? [...p.met, ...p.supportingSpecific].map(x => x[language]).filter((x, i, a) => a.indexOf(x) === i).slice(0, 3)
     : [];
   const check = p
     ? [...p.against, ...p.missing].map(x => x[language]).filter((x, i, a) => a.indexOf(x) === i).slice(0, 2)
     : [];
-  const others = result?.competing.slice(0, 3) ?? [];
+  const others = result?.competing.slice(0, 2) ?? [];
+  const alternatives = unresolved && p ? [p, ...others] : others;
+  const review = unresolved && result ? result.resolutionRationale[language] : '';
+  const evidence = unresolved && result?.sharedFindings.length ? result.sharedFindings.slice(0, 3).map(x => x[language]) : why;
 
   return (
     <section className={`card result-card ${urgencyClass}`} aria-label={es ? 'Diagnóstico presuntivo y conclusión' : 'Presumptive diagnosis and conclusion'}>
       <div className="result-head">
         <span className={`result-level ${urgencyClass}`}>
-          {p ? level[language][p.urgency] : (es ? 'LECTURA' : 'READING')}
+          {urgency ? level[language][urgency] : (es ? 'LECTURA' : 'READING')}
         </span>
         <ConfidenceBadge value={confidence} language={language} />
         {isPartial && (
@@ -70,19 +77,21 @@ export function ResultCard({
       </div>
 
       <h2 className="result-title">
-        {p ? <Terms>{p.name[language]}</Terms> : (es ? 'Conclusión de la lectura' : 'Reading conclusion')}
+        {unresolved ? (es ? 'Varias hipótesis requieren revisión' : 'Several hypotheses require review') : p ? <>{es?'Hipótesis por verificar · ':'Hypothesis to check · '}<Terms>{p.name[language]}</Terms></> : (es ? 'Conclusión de la lectura' : 'Reading conclusion')}
       </h2>
 
+      {p && ['left-atrial-enlargement','ivcd-nonspecific'].includes(p.id) && <p role="note">{es?'Este patrón apareció con frecuencia en registros anotados como normales durante las pruebas del estimador alternativo. Comprueba manualmente los límites de P y QRS. El ECG por sí solo no confirma el tamaño de las cavidades.':'This pattern was frequent in normal-labelled records during testing of the alternate estimator. Check P and QRS boundaries manually. ECG alone does not confirm chamber size.'}</p>}
       <p className="result-conclusion">
         <Terms>{conclusion}</Terms>
       </p>
 
-      {(why.length > 0 || check.length > 0) && (
+      {review && <p className="result-others">{review}</p>}
+      {(evidence.length > 0 || check.length > 0) && (
         <div className="result-columns">
-          {why.length > 0 && (
+          {evidence.length > 0 && (
             <div className="result-block">
-              <h3>{es ? 'Por qué' : 'Why'}</h3>
-              <ul>{why.map(t => <li key={t}><Terms>{t}</Terms></li>)}</ul>
+              <h3>{unresolved ? (result?.sharedFindings.length ? (es ? 'Hallazgos compartidos' : 'Shared findings') : (es ? 'Evidencia de la primera hipótesis' : 'Evidence for the first hypothesis')) : (es ? 'Por qué' : 'Why')}</h3>
+              <ul>{evidence.map(t => <li key={t}><Terms>{t}</Terms></li>)}</ul>
             </div>
           )}
           {check.length > 0 && (
@@ -94,10 +103,10 @@ export function ResultCard({
         </div>
       )}
 
-      {others.length > 0 && (
+      {alternatives.length > 0 && (
         <p className="result-others">
-          <strong>{es ? 'También considera: ' : 'Also consider: '}</strong>
-          {others.map(o => o.name[language]).join(' · ')}
+          <strong>{unresolved ? (es ? 'En evaluación · ' : 'Under review · ') : (es ? 'También considera · ' : 'Also consider · ')}</strong>
+          {alternatives.map(o => o.name[language]).join(' · ')}
         </p>
       )}
 

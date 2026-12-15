@@ -282,3 +282,27 @@ test('Bilingual EN isolation: English fields contain no leaked Spanish clinical 
     assert.ok(!/%/.test(out.summary.en) && !/%/.test(out.summary.es));
   }
 });
+
+test('00600-like measurements preserve urgency without claiming new changes or requesting suppressed QTc', () => {
+  const details = normalDetails();
+  for (const [lead, j] of [['V1', .1], ['V2', .19], ['I', -.32], ['aVL', -.36]]) {
+    details[lead] = makeDetail({ ...details[lead], jMv: j, stMv: j, morphology: {
+      ...details[lead].morphology, rPrime: lead === 'V1', stSlope: 'flat'
+    }});
+  }
+  const out = presumptiveFromMeasurements({
+    values: { rateBpm: 82, prMs: 147, qrsMs: 135, qtMs: 380, axisDeg: 107 },
+    details,
+    global: { pAxisDeg: 55, tAxisDeg: 45, prVariable: false, pPresent: true },
+    rhythm: { rrCv: .03, beatCount: 10 }, qtcMs: null,
+    context: { ageYears: 81, sexAtBirth: 'female', symptoms: ['chest-pain', 'dyspnea'] }
+  });
+  const item = [out.primary,...out.competing,...out.concurrent].find(e => e?.id === 'anterior-stemi');
+  assert.ok(item);
+  assert.equal(item.urgency, 'emergent');
+  assert.match(item.caution.es, /QRS ancho/);
+  assert.equal(item.strength, 'weak');
+  assert.doesNotMatch(JSON.stringify(item.met), /Elevación nueva|New J-point/);
+  assert.ok(item.weightTrace.some(w => w.ref && item.references.some(r => r.id === w.ref)));
+  assert.ok(!out.discriminatingMissingInputs.some(q => q.key === 'feature:qtcMs'));
+});

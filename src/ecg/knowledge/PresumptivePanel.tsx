@@ -48,15 +48,6 @@ function formatLr(v: number): string {
   return v.toFixed(3);
 }
 
-function formatMultiplier(v: number): string {
-  if (!Number.isFinite(v)) return '—';
-  if (v >= 100) return `${v.toFixed(0)}×`;
-  if (v >= 10) return `${v.toFixed(1)}×`;
-  if (v >= 0.1) return `${v.toFixed(2)}×`;
-  if (v >= 0.001) return `${v.toFixed(3)}×`;
-  return `${v.toExponential(1)}×`;
-}
-
 function EntityCard({
   entity,
   language,
@@ -88,7 +79,7 @@ function EntityCard({
     typeof entity.weight === 'number' && Number.isFinite(entity.weight)
       ? entity.weight
       : trace.reduce((sum, entry) => sum + entry.log10Lr, 0);
-  const combinedMultiplier = Math.pow(10, totalWeight);
+
 
   return (
     <article className={`presumptive-entity urgency-${entity.urgency}${lead ? ' is-primary' : ''}`}>
@@ -134,12 +125,15 @@ function EntityCard({
       {(trace.length > 0 || entity.references.length > 0) && (
         <details className="presumptive-weight-trace">
           <summary>
-            {es ? 'Base bibliográfica y cálculo técnico (LR)' : 'Literature basis & technical LR calculation'}
+            {es ? 'Fuentes y ponderación de criterios' : 'Sources and criterion weighting'}
           </summary>
           <p className="presumptive-meta">
             {es ? 'Ponderación: ' : 'Weight basis: '}
             {evidenceName[language][entity.evidence]} · {strengthName[language][entity.strength]}
             {entity.limitations ? ` · ${entity.limitations[language]}` : ''}
+          </p>
+          <p className="presumptive-meta">
+            {es ? 'Los criterios pueden estar correlacionados. La suma se usa para ordenar las hipótesis. No estima la probabilidad individual de enfermedad. Los factores heurísticos son internos.' : 'Criteria can be correlated. The score ranks hypotheses and does not estimate individual disease probability. Heuristic weights are internal.'}
           </p>
           {trace.length > 0 && (
             <div className="presumptive-weight-trace-scroll">
@@ -149,8 +143,8 @@ function EntityCard({
                     <th scope="col">{es ? 'Criterio' : 'Criterion'}</th>
                     <th scope="col">{es ? 'Resultado' : 'Outcome'}</th>
                     <th scope="col">{es ? 'Fuente' : 'Source'}</th>
-                    <th scope="col" className="is-num">LR</th>
-                    <th scope="col" className="is-num">log₁₀(LR)</th>
+                    <th scope="col" className="is-num">Factor</th>
+                    <th scope="col" className="is-num">log₁₀</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -166,6 +160,10 @@ function EntityCard({
                         <span className={`trace-source is-${entry.source}`}>
                           {traceSourceName[language][entry.source]}
                         </span>
+                        {!entry.ref && <small>{es?' · Regla sin referencia directa':' · Rule without a direct reference'}</small>}
+                        {entry.ref && entity.references.some(r => r.id === entry.ref) && (
+                          <a href={entity.references.find(r => r.id === entry.ref)?.url} rel="noreferrer" target="_blank"> [{entity.references.findIndex(r => r.id === entry.ref)+1}]</a>
+                        )}
                       </td>
                       <td className="is-num">{formatLr(entry.lr)}</td>
                       <td className="is-num">{formatLog10(entry.log10Lr)}</td>
@@ -174,10 +172,10 @@ function EntityCard({
                 </tbody>
                 <tfoot>
                   <tr>
-                    <th scope="row" colSpan={3}>
-                      {es ? 'Total combinado (Σ log₁₀ LR · razón 10^W)' : 'Combined total (Σ log₁₀ LR · 10^W ratio)'}
+                    <th scope="row" colSpan={4}>
+                      {es ? 'Puntuación de ordenación' : 'Ranking score'}
                     </th>
-                    <td className="is-num">{formatMultiplier(combinedMultiplier)}</td>
+
                     <td className="is-num">{formatLog10(totalWeight)}</td>
                   </tr>
                 </tfoot>
@@ -236,6 +234,10 @@ export function PresumptivePanel({ result, language }: { result: PresumptiveSumm
   for (const e of allPool) {
     if (!contextOrdered.some(o => o.id === e.id)) contextOrdered.push(e);
   }
+  const [expanded, setExpanded] = useState(false);
+  const visible = (entities: PresumptiveEntity[], limit: number) => expanded ? entities : entities.filter((e, i) =>
+    i < limit || (e.status === 'met' && e.urgency !== 'routine'));
+  const secondary = rankingMode === 'context-weighted' ? contextOrdered.slice(1) : result.competing;
   const topChangedByContext = Boolean(result.primary && contextOrdered[0] && contextOrdered[0].id !== result.primary.id);
   const hasContextDelta = allPool.some(e => Math.abs(e.contextDeltaWeight ?? 0) > 1e-6);
 
@@ -261,7 +263,7 @@ export function PresumptivePanel({ result, language }: { result: PresumptiveSumm
               aria-pressed={rankingMode === 'ecg-only'}
               onClick={() => setRankingMode('ecg-only')}
             >
-              {es ? 'Solo ECG' : 'ECG only'}
+              {es ? 'Criterios ECG' : 'ECG criteria'}
             </button>
             <button
               type="button"
@@ -282,6 +284,11 @@ export function PresumptivePanel({ result, language }: { result: PresumptiveSumm
         </div>
       )}
 
+      {secondary.length > 2 && secondary.slice(2).some(e => e.status !== 'met' || e.urgency === 'routine') && (
+        <button type="button" className="button button--subtle" aria-expanded={expanded} onClick={() => setExpanded(x => !x)}>
+          {expanded ? (es ? 'Resumir hipótesis' : 'Summarize hypotheses') : (es ? 'Ver todas las hipótesis' : 'Show all hypotheses')}
+        </button>
+      )}
       {showSynthesisBanner && (result.discriminatingMissingInputs.length > 0 || result.baseRhythm) && (
         <div className={`presumptive-synthesis is-${result.resolution}`} role="region" aria-label={es ? 'Puntos clave para diferenciar' : 'Key differentiation points'}>
           {result.baseRhythm && (
@@ -312,7 +319,7 @@ export function PresumptivePanel({ result, language }: { result: PresumptiveSumm
               language={language}
               lead
               roleLabel={
-                topChangedByContext
+                indeterminate || contextOrdered[0].status !== 'met' ? (es ? 'Hipótesis por revisar con el contexto' : 'Hypothesis to review in context') : topChangedByContext
                   ? es
                     ? 'Prioridad elevada por contexto clínico'
                     : 'Elevated priority via clinical context'
@@ -330,7 +337,7 @@ export function PresumptivePanel({ result, language }: { result: PresumptiveSumm
                   : 'Remaining hypotheses ordered with clinical context (W = W_ECG + Δ_context)'}
               </h3>
               <div className="presumptive-grid">
-                {contextOrdered.slice(1).map((e, idx) => (
+                {visible(contextOrdered.slice(1), 2).map((e) => (
                   <EntityCard
                     key={e.id}
                     entity={e}
@@ -338,11 +345,11 @@ export function PresumptivePanel({ result, language }: { result: PresumptiveSumm
                     roleLabel={
                       e.id === result.primary?.id
                         ? es
-                          ? 'Principal en ECG puro'
-                          : 'Unbiased ECG-only primary'
+                          ? 'Primera en la lista ECG'
+                          : 'First in ECG list'
                         : es
-                          ? `Prioridad #${idx + 2} con contexto`
-                          : `Context-weighted rank #${idx + 2}`
+                          ? `Prioridad #${contextOrdered.indexOf(e) + 1} con contexto`
+                          : `Context-weighted rank #${contextOrdered.indexOf(e) + 1}`
                     }
                   />
                 ))}
@@ -359,7 +366,7 @@ export function PresumptivePanel({ result, language }: { result: PresumptiveSumm
               language={language}
               roleLabel={es ? 'Opción A en competencia' : 'Competing option A'}
             />
-            {result.competing.map((e, idx) => (
+            {visible(result.competing, 2).map((e, idx) => (
               <EntityCard
                 key={e.id}
                 entity={e}
@@ -387,7 +394,7 @@ export function PresumptivePanel({ result, language }: { result: PresumptiveSumm
                   : 'Hypotheses competing to explain the same finding'}
               </h3>
               <div className="presumptive-grid">
-                {result.competing.map(e => (
+                {visible(result.competing, 2).map(e => (
                   <EntityCard
                     key={e.id}
                     entity={e}

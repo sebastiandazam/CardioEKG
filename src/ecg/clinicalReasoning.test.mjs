@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
@@ -10,7 +11,7 @@ const bundle = await build({
       export { presumptiveDiagnosis, buildFeatures } from './knowledge/engine.ts';
       export { presumptiveFromMeasurements } from './knowledge/index.ts';
     `,
-    resolveDir: new URL('.', import.meta.url).pathname,
+    resolveDir: fileURLToPath(new URL('.', import.meta.url)),
     loader: 'ts',
   },
   bundle: true,

@@ -61,3 +61,13 @@ test('collinear peer boost accepts I at confidence 45 with same-row aVR/V1 while
   assert.deepEqual(isolated.map(h => h.lead), ['aVR']);
 });
 
+test('flags conflicting or unsupported printer settings instead of assuming the first setting', () => {
+  assert.deepEqual(readPrintedCalibration('25 mm/s 10 mm/mV V1 5 mm/mV'), {speed:25,reviewGain:true});
+  assert.deepEqual(readPrintedCalibration('25 mm/s 50 mm/s'), {reviewSpeed:true});
+  assert.deepEqual(readPrintedCalibration('12,5 mm/s 2.5 mm/mV'), {reviewSpeed:true,reviewGain:true});
+  assert.deepEqual(readPrintedCalibration('25 mm/seg 25 mm ∕ s 10 m m / m V'), {speed:25,gain:10});
+  assert.deepEqual(readPrintedCalibration('25 mm section 10 mm MVOLT'), {});
+});
+test('rejects out-of-image labels, malformed words and weak peer corroboration', () => {
+  assert.deepEqual(readLeadLabels(tsv([['constructor',99],['V3',99,-20],['V6',90,990],['I',41,50],['aVR',38,300]]),1000,500).map(h=>h.lead),['aVR']);
+});

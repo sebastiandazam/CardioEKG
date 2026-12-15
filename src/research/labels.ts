@@ -48,7 +48,7 @@ export function normalizeLeadToken(text: string): { lead: Lead; penalty: number 
   const exact = leads.find(lead => lead.toLowerCase() === cleaned.toLowerCase());
   if (exact) return { lead: exact, penalty: 0 };
   const compact = cleaned.replace(/\s+/g, '').toLowerCase();
-  return LEAD_CONFUSIONS[compact];
+  return Object.hasOwn(LEAD_CONFUSIONS, compact) ? LEAD_CONFUSIONS[compact] : undefined;
 }
 
 /**
@@ -63,7 +63,7 @@ export function readLeadLabels(tsv: string, width: number, height: number): Labe
     if (fields.length < 12 || fields[0] !== '5') return [];
     const [x, y, w, h] = fields.slice(6, 10).map(Number), confidence = Number(fields[10]);
     const text = clean(fields.slice(11).join(''));
-    if (!text || !Number.isFinite(confidence) || ![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0) return [];
+    if (!text || !Number.isFinite(confidence) || ![x, y, w, h].every(Number.isFinite) || x < 0 || y < 0 || x+w > width || y+h > height || w <= 0 || h <= 0) return [];
     return [{ line: fields.slice(1, 5).join('.'), text, confidence, x, y, w, h }];
   });
   const byLine = new Map<string, Word[]>();
@@ -102,7 +102,7 @@ export function readLeadLabels(tsv: string, width: number, height: number): Labe
     if (!peers) return false;
     const cy = (candidate.top + candidate.bottom) / 2;
     return rawHits.some(other =>
-      peers.includes(other.lead)
+      other.confidence >= 65 && peers.includes(other.lead)
       && Math.abs((other.top + other.bottom) / 2 - cy) <= 2.5
     );
   });
@@ -203,16 +203,27 @@ export function applyLeadLabels(
 }
 
 /** Printed recording settings such as "25 mm/sec, 10 mm/mV" (OCR often spaces or corrupts letters). */
-export function readPrintedCalibration(text: string): { speed?: 25 | 50; gain?: 5 | 10 | 20 } {
-  // Tolerant of OCR damage such as "25mm Aec, 10mm AY" or "10mm/rnV" while preserving word boundaries between tokens.
-  const normalized = text.toLowerCase().replace(/\s*\/\s*/g, '/').replace(/\s+/g, ' ');
-  let speed: 25 | 50 | undefined, gain: 5 | 10 | 20 | undefined;
-  for (const match of normalized.matchAll(/(?<![\d.])(\d{1,2})\s*mm(?=(.{0,8}))/g)) {
-    const value = Number(match[1]), after = match[2].replace(/^\s+/, '');
-    const perVolt = /^\/?(?:m[vw]|rn[vw]|ay)/.test(after);
-    const perSecond = !perVolt && /^\/?(?:s(?:\b|ec|\/|$)|s(?![a-z])|5(?![\d.])|.?.?ec)/.test(after);
-    if (!speed && perSecond && (value === 25 || value === 50)) speed = value;
-    else if (!gain && perVolt && (value === 5 || value === 10 || value === 20)) gain = value;
+export type PrintedCalibration = {
+  speed?: 25 | 50;
+  gain?: 5 | 10 | 20;
+  reviewSpeed?: true;
+  reviewGain?: true;
+};
+
+export function readPrintedCalibration(text: string): PrintedCalibration {
+  // Do not collapse mixed-gain printouts to the first value on the sheet.
+  // Require explicit units. Decimal values must never match a suffix digit.
+  const normalized = text.normalize('NFKC').toLowerCase().replace(/[⁄∕]/g, '/');
+  const speeds = new Set<number>(), gains = new Set<number>();
+  for (const m of normalized.matchAll(/(?<![\d.,+-])(\d+(?:[.,]\d+)?)\s*m\s*m\s*\/?\s*(m\s*[vw]|rn\s*[vw]|ay|s(?:ec(?:onds?)?|eg(?:undos?)?)?|aec|5)(?![\da-z])/g)) {
+    const value = Number(m[1].replace(',', '.'));
+    (/^(m|rn|ay)/.test(m[2]) ? gains : speeds).add(value);
   }
-  return { ...(speed ? { speed } : {}), ...(gain ? { gain } : {}) };
+  const [speed] = speeds, [gain] = gains;
+  const out: PrintedCalibration = {};
+  if (speeds.size === 1 && (speed === 25 || speed === 50)) out.speed = speed;
+  else if (speeds.size) out.reviewSpeed = true;
+  if (gains.size === 1 && (gain === 5 || gain === 10 || gain === 20)) out.gain = gain;
+  else if (gains.size) out.reviewGain = true;
+  return out;
 }
