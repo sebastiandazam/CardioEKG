@@ -49,6 +49,7 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
   const { zoom, setZoom, scroll } = useImageZoom();
   const drag = useRef<{ x: number; y: number; crop: Crop; action: 'move' | HandleDir } | null>(null);
   const imageArea = useRef<HTMLDivElement>(null);
+  const busy=source.ocrStatus==='working'
   const proposed=source.gridReference??source.automaticGrid
   const pulseMm = pulseGainMm(source.structure, source.paper, proposed);
   const pulseMismatch = pulseMm !== null && Math.abs(pulseMm - source.gain) > source.gain * .15;
@@ -56,7 +57,11 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
   const scaleConflict = printed?.reviewSpeed || printed?.reviewGain || pulseMismatch ||
     (printed?.speed && printed.speed !== source.speed) || (printed?.gain && printed.gain !== source.gain);
   const candidate=source.gridReference??(url&&!scaleConflict?source.automaticGrid:undefined)
-  const preview=candidate&&!source.gridReference&&url?candidate:undefined
+  // A one-level lattice needs explicit physical confirmation, even when OCR read the speed.
+  const cell=source.gridSpacing
+  const spacing=!busy&&!source.gridReference&&!source.automaticGrid&&cell&&
+    (cell.right-cell.left)*source.imageWidth>=600&&(cell.bottom-cell.top)*source.imageHeight>=600?cell:undefined
+  const preview=!source.gridReference&&url?(candidate??spacing):undefined
   function reconstruct(next: SheetSource) {
     const activeMap = Object.fromEntries(enabledVisible.map(lead => [lead, next.crops[lead]]));
     if (next.layout && enabledVisible.length > 0) learnLayout(next.structure, next.layout, activeMap);
@@ -94,7 +99,6 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
   }
 
 
-  const busy=source.ocrStatus==='working'
   const [reviewed,setReviewed]=useState(false)
   useEffect(()=>setReviewed(false),[source.file,source.revision,source.crops,source.speed,source.gain,source.gridReference])
   const pending=enabledVisible.filter(l=>!source.evidence[l]||conflicts.some(pair=>pair.includes(l)))
@@ -228,17 +232,20 @@ export function SheetReview({ source, onChange, language, active, onSelect, onRe
         </select></label>
       </div>
       {preview&&<div className="grid-suggestion">
-        <svg viewBox={`${preview.left-(preview.right-preview.left)*.22} ${preview.top-(preview.bottom-preview.top)*.22} ${(preview.right-preview.left)*1.44} ${(preview.bottom-preview.top)*1.44}`} preserveAspectRatio="none" role="img" aria-label={es?'Cuadro propuesto en el ECG original':'Proposed square on original ECG'}>
+        <svg style={{aspectRatio:String((preview.right-preview.left)*source.imageWidth/((preview.bottom-preview.top)*source.imageHeight))}} viewBox={`${preview.left-(preview.right-preview.left)*.22} ${preview.top-(preview.bottom-preview.top)*.22} ${(preview.right-preview.left)*1.44} ${(preview.bottom-preview.top)*1.44}`} preserveAspectRatio="none" role="img" aria-label={es?'Cuadro propuesto en el ECG original':'Proposed square on original ECG'}>
           <image href={url!} width="100" height="100" preserveAspectRatio="none"/>
           <rect x={preview.left} y={preview.top} width={preview.right-preview.left} height={preview.bottom-preview.top} fill="none" stroke="#621d36" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeDasharray="5 3"/>
         </svg>
-        <div><strong>{es?'Cuadrícula detectada':'Grid detected'}</strong>
-        <p>{es?'Comprueba que el marco cubra 5 × 5 cuadros pequeños.':'Check that the frame covers 5 × 5 small squares.'}</p></div>
+        <div><strong>{spacing?(es?'Marco alineado':'Frame aligned'):(es?'Cuadrícula detectada':'Grid detected')}</strong>
+        <p>{spacing?(es?'Solo se distingue un tamaño de cuadro. Confirma si el marco mide 5 × 5 mm en el original.':'Only one grid spacing is visible. Check whether the frame measures 5 × 5 mm on the original.'):(es?'Comprueba que el marco cubra 5 × 5 cuadros pequeños.':'Check that the frame covers 5 × 5 small squares.')}</p></div>
       </div>}
+      {preview&&spacing&&<button type="button" className="ecg-r-secondary grid-check" onClick={()=>onChange({...source,gridReference:spacing,confirmed:{}})}>
+        {es?'Confirmo que el marco mide 5 × 5 mm':'I confirm the frame measures 5 × 5 mm'}
+      </button>}
       <button type="button" className="ecg-r-secondary grid-check" disabled={busy} onClick={onCalibrate}>
         {source.gridReference?(es?'✓ Cuadrícula verificada · Ajustar':'✓ Grid verified · Adjust'):preview?(es?'Ajustar cuadrícula':'Adjust grid'):(es?'Verificar cuadrícula':'Verify grid')}
       </button>
-      <p role="status">{busy?(es?'Leyendo el ECG…':'Reading ECG…'):!candidate?(es?'Ajusta el recuadro azul a un cuadro grande de 5 × 5 mm.':'Fit the blue box to a large 5 × 5 mm square.'):null}</p>
+      <p role="status">{busy?(es?'Leyendo el ECG…':'Reading ECG…'):!candidate&&!preview?(es?'Ajusta el recuadro azul a un cuadro grande de 5 × 5 mm.':'Fit the blue box to a large 5 × 5 mm square.'):null}</p>
       {!busy&&scaleConflict&&<p className="review-alert">{es?'Comprueba la escala impresa. Si varía entre derivaciones, usa fotos individuales.':'Check the printed scale. Use individual photos if scales differ between leads.'}</p>}
       {!busy&&(source.layoutAmbiguous||pending.length>0)&&<p className="review-alert">{es?'Comprueba la posición de ':'Check placement of '}{(source.layoutAmbiguous?enabledVisible:pending).map(l=>leadName(l,language)).join(', ')}.</p>}
       <label className="review-confirm"><input type="checkbox" disabled={busy||!candidate} checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/>

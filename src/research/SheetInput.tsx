@@ -26,6 +26,7 @@ export interface SheetSource {
   opticalGrid?: Crop;
   /** Where a large grid square was seen; only positions the manual calibration box. */
   gridHint?: Crop;
+  gridSpacing?: Crop;
   layoutAmbiguous?: boolean;
   /** Tilt corrected at load, in degrees (0 when none). */
   skewDegrees?: number;
@@ -120,7 +121,7 @@ export function SheetInput({ language, source, onChange, initialDocument, onDigi
         rhythmCandidates: initialRhythmCandidates,
         revision: ++revision.current, confirmed: {}, evidence: {},
         speed: previous?.speed ?? 25, gain: previous?.gain ?? 10,
-        gridReference: undefined, automaticGrid: previous?.gridReference ?? previous?.automaticGrid, gridHint: detection.gridHint,
+        gridReference: undefined, automaticGrid: previous?.gridReference ?? previous?.automaticGrid, gridHint: detection.gridHint, gridSpacing:detection.gridSpacing,
         skewDegrees: detection.skewDegrees, layoutAmbiguous: detection.layoutAmbiguous, includeLong: detection.rhythmDetected,
         stage: 'regions', ocrStatus: 'working', ocrProgress: 0,
       };

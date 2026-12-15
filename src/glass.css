@@ -204,3 +204,10 @@ body #root main .viewer-tabs button[role=tab][aria-selected=true]:focus-visible{
 #root .grid-suggestion{display:flex;align-items:center;gap:12px;background:white;border:1px solid var(--line);border-radius:14px;padding:10px;margin-block:10px}
 #root .grid-suggestion svg{width:clamp(84px,24vw,116px);aspect-ratio:1;flex:none;border-radius:9px;background:white}
 #root .grid-suggestion p{font-size:.91rem;line-height:1.42;margin:4px 0 0}
+
+body #root .grid-align{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0}
+body #root .grid-align p{flex:1 1 320px;margin:0;line-height:1.45}
+body #root .grid-align [role=group]{display:flex;gap:5px;flex-wrap:wrap}
+body #root .grid-align button{min-height:44px}
+body #root .grid-align button[aria-pressed=true]:not(:disabled){background:var(--control-active);color:white}
+body #root .ecg-r-shell .grid-suggestion svg{height:auto;aspect-ratio:1;image-rendering:auto}

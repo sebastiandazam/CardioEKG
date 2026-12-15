@@ -1,3 +1,4 @@
+import {visibleGrid} from './gridSpacing.ts';
 import {normalizePaper} from './illumination.ts';
 import {findPaperRegion,mapPaperCrop} from './paper.ts';
 import type { CaptureLead, Crop, Lead } from './digitize';
@@ -19,6 +20,7 @@ export interface SheetDetection { crops:SheetCrops;rhythmDetected:boolean;paper:
   layoutAmbiguous?:boolean;
   /** A large 5 × 5 mm grid square found on the paper (image percent), only as the starting position of the manual 5 mm box. It is coarse (preview pixels) and never used as a scale by itself. */
   gridHint?:Crop;
+  gridSpacing?:Crop;
   rhythmCandidates?:Partial<Record<Lead,Crop>>;
   labelPolarity?:LabelPolarity }
 const rows = {
@@ -119,7 +121,9 @@ export function analyzeSheet(rgba:Uint8ClampedArray,width:number,height:number,c
   const normalized=normalizePaper(pixels,w,h);
   // Read the sheet itself first: bands, ink extent, calibration pulse and gaps.
   const structure=analyzeStructure(normalized,w,h);
-  const square=locateGridSquare(normalized,w,h);
+  const cell=visibleGrid(pixels,w,h);
+  const gridSpacing=cell?mapPaperCrop(cell,paper):undefined;
+  const square=cell??locateGridSquare(normalized,w,h);
   const gridHint=square?mapPaperCrop(square,paper):undefined;
   const provisional=choice==='auto'?structure.inferredLayout:choice;
   const prior=provisional&&learned?learned(structure,provisional):null;
@@ -129,12 +133,12 @@ export function analyzeSheet(rgba:Uint8ClampedArray,width:number,height:number,c
     const rhythmCandidates=read.rhythmCandidates
       ? Object.fromEntries(Object.entries(read.rhythmCandidates).map(([lead,crop])=>[lead,mapPaperCrop(crop as Crop,paper)])) as Partial<Record<Lead,Crop>>
       : undefined;
-    return {crops,paper,rhythmDetected:read.rhythmDetected,rowsDetected:true,layout:read.layout,structure,sources:read.sources,layoutInferred:choice==='auto'&&!read.layoutAmbiguous,layoutAmbiguous:read.layoutAmbiguous,gridHint,labelPolarity:read.labelPolarity,...(rhythmCandidates?{rhythmCandidates}:{})};
+    return {crops,paper,rhythmDetected:read.rhythmDetected,rowsDetected:true,layout:read.layout,structure,sources:read.sources,layoutInferred:choice==='auto'&&!read.layoutAmbiguous,layoutAmbiguous:read.layoutAmbiguous,gridHint,gridSpacing,labelPolarity:read.labelPolarity,...(rhythmCandidates?{rhythmCandidates}:{})};
   }
   // Too few bands found: keep the earlier projection proposal, explicitly marked as template.
   const local=analyzePaperPixels(normalized,w,h,fallbackLayout);
   const crops=Object.fromEntries(Object.entries(local.crops).map(([lead,crop])=>[lead,mapPaperCrop(crop,paper)])) as SheetCrops;
-  return {...local,crops,paper,layout:fallbackLayout,structure,sources:allSources(local.rowsDetected?'ink':'template'),layoutInferred:false,gridHint};
+  return {...local,crops,paper,layout:fallbackLayout,structure,sources:allSources(local.rowsDetected?'ink':'template'),layoutInferred:false,gridHint,gridSpacing};
 }
 
 /** Global image percent -> paper-local percent (inverse of mapPaperCrop). */
