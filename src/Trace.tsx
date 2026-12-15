@@ -77,7 +77,7 @@ export function Trace({
   caliperPickMode,
   onPickCaliper,
 }: {
-  deltaWindows?:DeltaWindow[];measurementWindows?:{start:number;end:number;label:string;source?:'automatic'|'manual'}[];boundaries?:Marker[];trace: TraceData | undefined; lead: string; from: number; length: number; cursor: number | null; active: Marker | null; onSeek: (time: number) => void; lockStandardGain?: boolean; gainMmMv?: 5 | 10 | 20 | 'auto'; calipers?: { t1: number; t2: number } | null; caliperT1?: number; caliperT2?: number; caliperRefMv?: number | null; caliperPickMode?: 'seek' | 't1' | 't2'; onPickCaliper?: (target: 't1' | 't2', ms: number) => void
+  deltaWindows?:DeltaWindow[];measurementWindows?:{start:number;end:number;label:string;source?:'automatic'|'manual'}[];boundaries?:Marker[];trace: TraceData | undefined; lead: string; from: number; length: number; cursor: number | null; active: Marker | null; onSeek: (time: number) => void; lockStandardGain?: boolean; gainMmMv?: 5 | 10 | 20 | 'auto'; calipers?: { t1: number; t2: number } | null; caliperT1?: number; caliperT2?: number; caliperRefMv?: number | null; caliperPickMode?: 'seek' | 't1' | 't2'; onPickCaliper?: (target: 't1' | 't2', ms: number, drag?:boolean) => void
 }) {
   const { copy } = useLanguage()
   const id = useId().replace(/:/g, '')
@@ -108,8 +108,8 @@ export function Trace({
   const calMin = t1Sec !== undefined && t2Sec !== undefined ? Math.min(t1Sec, t2Sec) : null
   const calMax = t1Sec !== undefined && t2Sec !== undefined ? Math.max(t1Sec, t2Sec) : null
   const caliperDots = [
-    { key: 't1', label: 't₁', time: t1Sec },
-    { key: 't2', label: 't₂', time: t2Sec },
+    { key: 't1', label: 'A', time: t1Sec },
+    { key: 't2', label: 'B', time: t2Sec },
   ].flatMap((entry) => {
     if (entry.time === undefined || entry.time < from || entry.time > from + length) return []
     const mv = sampleTraceMv(trace, entry.time)
@@ -168,7 +168,7 @@ export function Trace({
         {calMin !== null && calMax !== null && calMax > from && calMin < from + length && <g className="plot-calipers">
           <rect x={Math.max(0, (calMin - from) / length * width)} y="0" width={Math.max(1, (Math.min(calMax, from + length) - Math.max(calMin, from)) / length * width)} height={height} fill="#0f766e" opacity=".11"/>
           {[calMin, calMax].filter(at => at >= from && at <= from + length).map((at, idx) =>
-            <line key={idx} x1={(at - from) / length * width} x2={(at - from) / length * width} y1="0" y2={height} stroke="#0f766e" strokeWidth="1.6" strokeDasharray="4 2" vectorEffect="non-scaling-stroke"/>
+            <line key={idx} x1={(at - from) / length * width} x2={(at - from) / length * width} y1="0" y2={height} stroke={at===t1Sec?"#00776d":"#92234c"} strokeWidth="1.8" strokeDasharray="4 2" vectorEffect="non-scaling-stroke"/>
           )}
         </g>}
         {boundaries?.filter(m=>Number.isFinite(m.start)&&Number.isFinite(m.end)&&m.end>m.start&&m.start<from+length&&m.end>from).map((m,i)=><g key={`${m.phase}-${m.start}-${i}`} stroke={m.phase==='p'?'#177351':m.phase==='qrs'?'#a92b25':'#216bb1'} opacity=".5"><title>{m.phase.toUpperCase()} · {m.start.toFixed(3)}–{m.end.toFixed(3)} s</title>{[m.start,m.end].map((at,j)=><line key={j} x1={(at-from)/length*width} x2={(at-from)/length*width} y1="0" y2={height} strokeWidth=".6" strokeDasharray="2 5" vectorEffect="non-scaling-stroke"/>)}</g>)}
@@ -184,7 +184,7 @@ export function Trace({
             cy={baseY - dot.mv * perMv}
             r="4.2"
             fill="#ffffff"
-            stroke="#0f766e"
+            stroke={dot.key==="t1"?"#00776d":"#92234c"}
             strokeWidth="2"
             vectorEffect="non-scaling-stroke"
           >
@@ -194,6 +194,24 @@ export function Trace({
         {cursor !== null && cursor >= from && cursor <= from + length &&
           <path d={`M${(cursor - from) / length * width} 0V${height}`} stroke="#ce6f5e" strokeWidth="1.2" opacity=".75" strokeDasharray="5 4" vectorEffect="non-scaling-stroke"/>}
       </svg>
+      {onPickCaliper&&caliperDots.map(dot=>{
+        const id=dot.key==='t1'?'t1':'t2'
+        const left=(dot.time-from)/length*100
+        return <button key={id} type="button" className={'measure-pin '+id} style={{left:'clamp(18px,'+left+'%,calc(100% - 18px))'}}
+          aria-label={(es?'Punto ':'Point ')+dot.label+' · '+dot.time.toFixed(3)+' s'}
+          onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);e.currentTarget.dataset.offset=String(e.clientX-e.currentTarget.parentElement!.getBoundingClientRect().left-left*e.currentTarget.parentElement!.getBoundingClientRect().width/100);onPickCaliper(id,dot.time*1000,true)}}
+          onPointerMove={e=>{
+            if(!e.currentTarget.hasPointerCapture(e.pointerId))return
+            const box=e.currentTarget.parentElement!.getBoundingClientRect()
+            const x=Math.min(1,Math.max(0,(e.clientX-box.left-Number(e.currentTarget.dataset.offset))/box.width))
+            onPickCaliper(id,(from+x*length)*1000,true)
+          }}
+          onKeyDown={e=>{
+            if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return
+            e.preventDefault()
+            onPickCaliper(id,dot.time*1000+(e.key==='ArrowLeft'?-1:1)*(e.shiftKey?20:4),true)
+          }}><span>{dot.label}</span></button>
+      })}
       <div className="plot-scale" aria-hidden="true">25 mm/s · {gainMmPerMv} mm/mV{isAutoGain && gainMmPerMv !== 10 ? (es ? ' (auto-escala)' : ' (auto-scaled)') : ''}</div>
     </div>
   )

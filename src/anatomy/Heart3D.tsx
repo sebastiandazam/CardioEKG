@@ -1,3 +1,5 @@
+import {PointIndex} from './PointIndex'
+import {gesture,zoomAt,type TouchPoint} from './navigation'
 import {frameParts,inStudy,type StudyView} from './dissection'
 import {AnatomicalLabels} from './AnatomicalLabels';
 import {defaultAnatomySource} from './labelLayout';
@@ -167,6 +169,9 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
   const phase=markers?.length ? current && current.phase!=='pr' && current.phase!=='st'?current.phase:null : inputPhase
   const progress=current?(cursor-current.start)/(current.end-current.start):Number.isFinite(inputProgress)?inputProgress:0
   const [expanded,setExpanded]=useState(false)
+  const [backdrop,setBackdrop]=useState('pearl')
+  const [points,setPoints]=useState(false)
+  const fingers=useRef(new Map<number,TouchPoint>())
   const [night,setNight]=useState(false)
   const expandRef=useRef<HTMLButtonElement>(null)
   const tap=useRef<[number,number]|null>(null)
@@ -408,7 +413,26 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
   }
   function zoom(change: number) {
     if(!orbit)stopMotion()
-    setCamera(current => ({ ...current, zoom: Math.min(1.75, Math.max(0.66, current.zoom + change)) }))
+    setCamera(current => zoomAt(current,current.zoom+change))
+  }
+  useEffect(()=>{
+    const canvas=canvasRef.current
+    if(!canvas)return
+    function wheel(e:WheelEvent){
+      if(!canvas||e.ctrlKey||e.metaKey||(!expanded&&document.activeElement!==canvas))return
+      e.preventDefault()
+      stopMotion()
+      const rect=canvas.getBoundingClientRect()
+      const factor=Math.exp(-Math.max(-200,Math.min(200,e.deltaY*(e.deltaMode?16:1)))*.0018)
+      setCamera(c=>zoomAt(c,c.zoom*factor,2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height))
+    }
+    canvas.addEventListener('wheel',wheel,{passive:false})
+    return ()=>canvas.removeEventListener('wheel',wheel)
+  },[expanded])
+  function release(id:number){
+    fingers.current.delete(id)
+    tap.current=null
+    drag.current=null
   }
   function key(event: KeyboardEvent<HTMLCanvasElement>) {
     stopMotion()
@@ -429,11 +453,11 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
   const interactive = graphics && meshes.length > 0
   const status = view === 'conduction' && (finding === 'lbbb' ? copy.delayLeft : finding === 'rbbb' ? copy.delayRight : finding === 'af' ? copy.fibrillation : '')
 
-  return <section className="heart3d" data-expanded={expanded} data-night={night} aria-label={copy.label}>
+  return <section className="heart3d" data-expanded={expanded} data-night={night} data-backdrop={backdrop} aria-label={copy.label}>
     <div className="atlas-actions">
       <button type="button" ref={expandRef} aria-pressed={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?(es?'Salir de pantalla completa':'Exit full screen'):(es?'Pantalla completa':'Full screen')}</button>
-      <button type="button" aria-pressed={night} onClick={()=>setNight(v=>!v)}>{es?'Modo oscuro':'Dark mode'}</button>
-      {view!=='axis' && interactive && <button type="button" aria-pressed={labels} onClick={()=>setLabels(v=>!v)}>{es?'Etiquetas':'Labels'}</button>}
+      <button type="button" aria-pressed={night} onClick={()=>{setNight(v=>!v);setBackdrop(night?'pearl':'ink')}}>{es?'Modo oscuro':'Dark mode'}</button>
+      {view!=='axis' && interactive && <button type="button" aria-pressed={labels} onClick={()=>{setPoints(false);setLabels(v=>!v)}}>{es?'Etiquetas':'Labels'}</button>}
     </div>
     <div className="heart3d-tabs" role="group" aria-label={copy.layer}>
       {views.map((mode, index) => <button key={mode} type="button" aria-pressed={view === mode&&study==='whole'} onClick={()=>explore(mode)}>{copy.modes[index]}</button>)}
@@ -476,11 +500,31 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
         onPointerDown={event => {
           stopMotion()
           if (event.button !== 0) return
+          event.currentTarget.focus({preventScroll:true})
+          fingers.current.set(event.pointerId,{x:event.clientX,y:event.clientY})
+          event.currentTarget.setPointerCapture(event.pointerId)
+          if(fingers.current.size>1){tap.current=null;drag.current=null;return}
           tap.current=[event.clientX,event.clientY]
           drag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY }
-          event.currentTarget.setPointerCapture(event.pointerId)
         }}
         onPointerMove={e=>{
+          const fingersNow=fingers.current
+          if(!fingersNow.has(e.pointerId))return
+          const old=[...fingersNow.values()]
+          fingersNow.set(e.pointerId,{x:e.clientX,y:e.clientY})
+          if(fingersNow.size>1){
+            const [a,b]=fingersNow.values()
+            const before=gesture(old[0],old[1]),after=gesture(a,b),r=e.currentTarget.getBoundingClientRect()
+            setCamera(c=>zoomAt(c,c.zoom*after.d/before.d,2*(before.x-r.left)/r.width-1,1-2*(before.y-r.top)/r.height,2*(after.x-before.x)/r.width,-2*(after.y-before.y)/r.height))
+            return
+          }
+          if(e.shiftKey){
+            tap.current=null
+            const r=e.currentTarget.getBoundingClientRect()
+            setCamera(c=>zoomAt(c,c.zoom,0,0,2*(e.clientX-old[0].x)/r.width,-2*(e.clientY-old[0].y)/r.height))
+            drag.current={pointer:e.pointerId,x:e.clientX,y:e.clientY}
+            return
+          }
           if(tap.current && Math.hypot(e.clientX-tap.current[0],e.clientY-tap.current[1])>5)tap.current=null
           if(!tap.current)pointerMove(e)
         }}
@@ -490,14 +534,13 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
             const id=renderer.current?.pick((event.clientX-rect.left)/rect.width,(event.clientY-rect.top)/rect.height,list)
             if(id)setSelected(id===selected&&!isolate?'':id)
           }
-          tap.current=null;drag.current = null
+          release(event.pointerId)
         }}
-        onPointerCancel={() => { drag.current = null }}
-        onLostPointerCapture={() => { drag.current = null }}
-        onWheel={event => { if (event.currentTarget === document.activeElement) zoom(event.deltaY > 0 ? -0.06 : 0.06) }}
+        onPointerCancel={e=>release(e.pointerId)}
+        onLostPointerCapture={e=>release(e.pointerId)}
       />
       {view !== 'axis' && !interactive && <img className="heart3d-poster" alt={copy.static} src={posterUrl}/>}
-      {view !== 'axis' && interactive && labels && <AnatomicalLabels meshes={referenceMeshes} camera={camera} view={view} selected={selected} clip={clip} isolate={isolate} width={viewport.width} height={viewport.height} language={language} labelFor={labelFor} onSelect={setSelected}/>}
+      {view !== 'axis' && interactive && labels && <AnatomicalLabels all={points?sourceMeshes:undefined} visibleIds={list} meshes={referenceMeshes} camera={camera} view={view} selected={selected} clip={clip} isolate={isolate} width={viewport.width} height={viewport.height} language={language} labelFor={labelFor} onSelect={setSelected}/>}
       {view === 'axis' && <Axis degrees={axisDeg} language={language} lead={lead}/>}
       {view !== 'axis' && interactive && (
         <div className="heart3d-phase-hud" data-phase={gap ?? phase ?? 'rest'}>
@@ -516,6 +559,30 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
         </div>
       )}
     </div>
+    {interactive&&view!=='axis'&&<>
+      <div className="atlas-focus">
+        <div className="atlas-magnify">
+          <button type="button" aria-label={copy.farther} onClick={()=>zoom(-.15)}>−</button>
+          <input aria-label="Zoom" type="range" min="55" max="400" step="1" value={Math.round(pose.zoom*100)} onChange={e=>zoom(+e.target.value/100-pose.zoom)}/>
+          <button type="button" aria-label={copy.closer} onClick={()=>zoom(.15)}>+</button>
+          <button type="button" onClick={()=>{stopMotion();setCamera(home)}} title={es?'Restablecer vista':'Reset view'}>{Math.round(pose.zoom*100)}% ↺</button>
+        </div>
+        <p>{es?'Pellizca o pulsa el modelo y usa la rueda. Desplaza con dos dedos o Mayús y arrastre.':'Pinch or click the model and scroll. Pan with two fingers or Shift and drag.'}</p>
+        <div className="atlas-palette" role="group" aria-label={es?'Fondo del modelo':'Model background'}>
+          <span>{es?'Fondo':'Background'}</span>
+          {['pearl','rose','slate','ink'].map((tone,i)=><button type="button" key={tone} aria-label={(es?['Perla','Rosa','Pizarra','Negro']:['Pearl','Rose','Slate','Black'])[i]} aria-pressed={backdrop===tone} onClick={()=>setBackdrop(tone)}><i style={{background:['#eeeef1','#f1d7ce','#425162','#101014'][i]}}/></button>)}
+        </div>
+      </div>
+      <PointIndex meshes={sourceMeshes} es={es} labelFor={labelFor} enabled={points} selected={selected}
+       toggle={()=>{setPoints(!points);setLabels(true)}}
+       onSelect={id=>{
+        if(isolate&&selected===id){explore('surface');return}
+        resetTools()
+        setView(isConduction(id)?'conduction':isInternal(id)?'inside':'surface')
+        setSelected(id);setIsolate(true);setCamera(home)
+        if(window.matchMedia('(max-width:700px)').matches)frame.current?.scrollIntoView({block:'center'})
+       }}/>
+    </>}
     {segments.length>0 && onSeek && <div className="anatomy-phases">
       <div role="group" aria-label={es?'Explorar marcas del ECG':'Explore ECG markers'}>
         {phaseOrder.map(key=>{
@@ -540,10 +607,7 @@ export function Heart3D({ language, finding, phase:inputPhase, progress:inputPro
         <button type="button" onClick={() => orient({ ...home, yaw: Math.PI })}>{copy.posterior}</button>
         <button type="button" onClick={() => orient({ ...home, yaw: Math.PI / 2 })}>{copy.left}</button>
       </div>
-      <div className="heart3d-zoom">
-        <button type="button" aria-label={copy.farther} onClick={() => zoom(-0.15)}>−</button>
-        <button type="button" aria-label={copy.closer} onClick={() => zoom(0.15)}>+</button>
-      </div>
+
     </div>}
     {view !== 'axis' && interactive && <details className="heart3d-more"><summary>{language==='es'?'Estructuras, etiquetas y cortes':'Structures, labels and sections'}</summary>
       <p className="heart3d-hint">{copy.hint} {labels&&(language==='es'?'Pulsa un nombre sobre el modelo para seleccionar esa estructura. D e I señalan la derecha e izquierda anatómicas; el ápex marca la punta ventricular.':'Tap a name on the model to select that structure. R and L show anatomical right and left; the apex marks the ventricular tip.')}</p>

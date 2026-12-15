@@ -57,6 +57,7 @@ import './reading.css'
 import './interface.css'
 import './glass.css'
 import './review.css'
+import './studyControls.css'
 import './integrations/medicalAI.css'
 import {CrossCheck} from './ecg/CrossCheck'
 import {FormulaReview} from './ecg/FormulaReview'
@@ -337,6 +338,22 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
     frame = requestAnimationFrame(render)
     return () => cancelAnimationFrame(frame)
   }, [duration, playing, speed])
+  function toggleMeasure(enabled:boolean){
+    setCalipersEnabled(enabled)
+    setCaliperPickMode(enabled?'t1':'seek')
+    if(!enabled)return
+    setPlaying(false)
+    setViewMode('single')
+    setCaliperT1(from+windowLength*.36)
+    setCaliperT2(from+windowLength*.36+Math.min(.16,windowLength*.24))
+  }
+  useEffect(()=>{
+    if(!calipersEnabled)return
+    setCaliperT1(v=>Math.min(duration,v))
+    setCaliperT2(v=>Math.min(duration,v))
+    setCaliperRefMv(null)
+    setCaliperPickMode('t1')
+  },[duration,lead,longSelected])
   function seek(value: number) {
     setCursor(Math.max(0, Math.min(duration, value)))
   }
@@ -536,6 +553,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
                  {leads.filter(l=>item.traces[l]).map(l=><option key={l}>{l}</option>)}
                  {item.rhythmTrace&&<option value="II-long">{es?'II larga':'II long'}</option>}
                 </select></label>}
+              <button type="button" className="button button--subtle" aria-pressed={calipersEnabled&&viewMode==='single'} disabled={!trace} onClick={()=>toggleMeasure(!calipersEnabled||viewMode==='grid')}>{es?'Compás':'Calipers'}</button>
               <button type="button" className="button button--subtle" aria-expanded={toolsOpen} aria-controls="plot-options" onClick={()=>setToolsOpen(!toolsOpen)}>{es?'Ajustar':'Adjust'}</button>
             </div>
           </div>
@@ -555,9 +573,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
                   <button type="button" className="button button--subtle plot-pill-toggle" aria-pressed={showBounds} onClick={() => setShowBounds(v => !v)}>
                     {language === 'es' ? 'Límites P·QRS·T' : 'P·QRS·T bounds'}
                   </button>
-                  <button type="button" className="button button--subtle plot-pill-toggle" aria-pressed={calipersEnabled} onClick={() => { setCalipersEnabled(prev => { if (prev) setCaliperPickMode('seek'); return !prev; }); }}>
-                    {language === 'es' ? 'Compás' : 'Calipers'}
-                  </button>
+
                 </>
               )}
           </div>
@@ -569,8 +585,12 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
                 {leads.map(value => <button key={value} className={!longSelected && lead === value ? 'selected' : ''} disabled={!item.traces[value]} aria-pressed={lead === value} onClick={() => { setLongSelected(false); changeLead(value) }}>{value}</button>)}
                 {item.rhythmTrace && <button className={longSelected ? 'selected' : ''} aria-pressed={longSelected} onClick={() => { changeLead('II'); setLongSelected(true) }}>{language === 'es' ? 'Tira larga de II' : 'Long II strip'}</button>}
               </div>
+              {calipersEnabled&&<div className="measure-hint"><strong>{Math.round(Math.abs(caliperT2-caliperT1)*1000)} ms</strong>
+                <span>{caliperPickMode==='t1'?(es?'Toca el primer punto (A).':'Tap the first point (A).'):caliperPickMode==='t2'?(es?'Ahora toca el segundo punto (B).':'Now tap the second point (B).'):(es?'Arrastra A o B para ajustar.':'Drag A or B to adjust.')}</span>
+                <button type="button" onClick={()=>toggleMeasure(true)}>{es?'Medir de nuevo':'Measure again'}</button>
+              </div>}
               <div className="plot-container">
-                <Trace calipers={calipersEnabled ? { t1: caliperT1, t2: caliperT2 } : null} caliperT1={calipersEnabled ? caliperT1 : undefined} caliperT2={calipersEnabled ? caliperT2 : undefined} caliperRefMv={calipersEnabled ? caliperRefMv : null} caliperPickMode={calipersEnabled ? caliperPickMode : 'seek'} onPickCaliper={(target, ms) => { const sec = Math.max(0, Math.min(duration || 10, Number((ms / 1000).toFixed(3)))); if (target === 't1') setCaliperT1(sec); else setCaliperT2(sec); }} gainMmMv={gainMmMv} deltaWindows={showBounds ? (longSelected ? analysis.rhythmAnalysis?.features.deltaEvidence?.windows : analysis.preexcitation?.leads[lead]?.windows) : undefined} measurementWindows={showBounds ? analysis.measurements.flatMap(m => (m.windows ?? []).filter(w => w.lead === lead && (w.captureLead ?? w.lead) === (longSelected ? 'II-long' : lead)).map(w => ({ ...w, label: m.key }))) : undefined} boundaries={showBounds ? (longSelected ? analysis.rhythmAnalysis?.markers : analysis.leads.find(l => l.lead === lead)?.markers) : undefined} trace={trace} lead={lead} from={from} length={windowLength} cursor={cursor} active={active} onSeek={seek}/>
+                <Trace calipers={calipersEnabled ? { t1: caliperT1, t2: caliperT2 } : null} caliperT1={calipersEnabled ? caliperT1 : undefined} caliperT2={calipersEnabled ? caliperT2 : undefined} caliperRefMv={calipersEnabled ? caliperRefMv : null} caliperPickMode={calipersEnabled ? caliperPickMode : 'seek'} onPickCaliper={(target, ms, drag) => { setPlaying(false);setCaliperPickMode(drag?"seek":target==="t1"?"t2":"seek"); const sec = Math.max(0, Math.min(duration || 10, Number((ms / 1000).toFixed(3)))); if (target === 't1') setCaliperT1(sec); else setCaliperT2(sec); }} gainMmMv={gainMmMv} deltaWindows={showBounds ? (longSelected ? analysis.rhythmAnalysis?.features.deltaEvidence?.windows : analysis.preexcitation?.leads[lead]?.windows) : undefined} measurementWindows={showBounds ? analysis.measurements.flatMap(m => (m.windows ?? []).filter(w => w.lead === lead && (w.captureLead ?? w.lead) === (longSelected ? 'II-long' : lead)).map(w => ({ ...w, label: m.key }))) : undefined} boundaries={showBounds ? (longSelected ? analysis.rhythmAnalysis?.markers : analysis.leads.find(l => l.lead === lead)?.markers) : undefined} trace={trace} lead={lead} from={from} length={windowLength} cursor={cursor} active={active} onSeek={seek}/>
                 <div className="ticks" aria-hidden="true">{labels.map((n, index) => <span key={n}>{Number((from + index * windowLength / 5).toFixed(2)).toLocaleString(copy.locale)} s</span>)}</div>
               </div>
               <div className="playback">
@@ -661,7 +681,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
           <details className="signal-review"><summary>{es?'Cómo verificar la lectura':'How to check this reading'} · {evaluated.length}/12</summary>
           <p>{es?'La confianza clínica no está calibrada. Verifica las derivaciones indicadas y corrige los límites con el compás si no coinciden con el original.':'Clinical confidence is uncalibrated. Check the indicated leads and adjust boundaries with calipers against the original.'}</p>
           <p>{consistency?(es?'FC en '+consistency.count+' derivaciones simultáneas. Diferencia máxima de ':'HR across '+consistency.count+' simultaneous leads. Maximum difference of ')+consistency.spread.toFixed(1)+(es?' lpm. ':' bpm. ')+(consistency.consistent?(es?'Frecuencia reproducible.':'Rate is repeatable.'):(es?'Revisa la detección de cada QRS.':'Check QRS detection.')):(es?'No hay suficientes complejos simultáneos comparables para comprobar la frecuencia entre derivaciones.':'Insufficient comparable simultaneous complexes for rate verification.')}</p>
-          <button type="button" className="button button--subtle" onClick={()=>{setViewMode('single');setToolsOpen(true);setShowBounds(true);setCalipersEnabled(true);setPlaying(false);setActiveTab('summary');requestAnimationFrame(()=>document.querySelector('.waveform-card')?.scrollIntoView({block:'start'}))}}>{es?'Revisar límites con el compás':'Check boundaries with calipers'}</button>
+          <button type="button" className="button button--subtle" onClick={()=>{setViewMode('single');setToolsOpen(true);setShowBounds(true);toggleMeasure(true);setPlaying(false);setActiveTab('summary');requestAnimationFrame(()=>document.querySelector('.waveform-card')?.scrollIntoView({block:'start'}))}}>{es?'Revisar límites con el compás':'Check boundaries with calipers'}</button>
           {analysis.measurements.filter(m=>m.value===null).map(m=><p key={m.key}>{measurements.find(v=>v.key===m.key)?.label} · {m.reason[language]}</p>)}
           </details>
         {!maskQuiz && <details className="reading-extra"><summary>{es?'Fórmulas y comprobación de medidas':'Formulas and measurement checks'}</summary>

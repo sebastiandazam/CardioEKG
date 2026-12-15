@@ -1,0 +1,51 @@
+.measure-hint,.measure-step,.measure-result,.atlas-palette,.atlas-magnify{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem}
+.measure-hint{padding:.45rem .65rem;background:#f8f2f3;border-radius:14px;margin:.5rem 0;font-size:.94rem}
+.measure-hint strong,.measure-result strong{font-size:1.18rem;color:#8c1a3c;font-variant-numeric:tabular-nums}
+.measure-hint span{flex:1 1 12rem}
+.measure-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:.5rem}
+.measure-step{display:grid;grid-template-columns:minmax(0,1fr) auto auto}
+.measure-result{padding:.5rem 0}
+.measure-result span{margin-right:auto}
+.measure-result input{max-width:7rem}
+#root :is(.measure-hint,.measure-panel) button{min-height:42px;padding:.48rem .65rem;border:1px solid #dfcdd2;border-radius:12px;color:#64152d;background:white;font-size:.91rem;font-weight:600;line-height:1.25;white-space:normal}
+#root :is(.measure-hint,.measure-panel) button[aria-pressed=true]{background:#f9eaf0;border-color:#a02647}
+#root .measure-step.t1 button[aria-pressed=true]{background:#e7f6f3;border-color:#00776d}
+#root .measure-panel button:disabled{opacity:.48}
+#root .interactive-calipers{padding:.8rem;background:#fff;font-size:.95rem}
+#root .measure-panel details{margin:0 0 .55rem}
+#root .measure-panel .caliper-apply{justify-content:flex-start}
+#root .measure-panel .caliper-apply span{margin-right:auto}
+#root .plot .measure-pin{position:absolute;transform:translateX(-50%);display:grid;place-items:center;z-index:4;min-width:0;min-height:0;width:44px;height:46px;cursor:ew-resize;touch-action:none;user-select:none;background:transparent;border:none;box-shadow:none;padding:0;transition:none}
+.measure-pin.t1{top:0}
+.measure-pin.t2{bottom:0}
+#root .measure-pin span,#root .measure-step b{display:inline-grid;place-items:center;background:#92234c;color:white;border-radius:50%;width:1.45rem;height:1.45rem;font-size:.9rem}
+#root .measure-pin span{width:32px;height:32px;box-shadow:0 2px 6px #32102533;border:2px solid white}
+#root .measure-pin.t1 span,#root .measure-step.t1 b{background:#00776d}
+#root .plot:has(.measure-pin) :is(.plot-scale,.plot-lead){pointer-events:none}
+#root .heart3d[data-backdrop=pearl] .heart3d-stage{background:radial-gradient(ellipse at 47% 38%,#fff 10%,#f3f1f1 50%,#ccd0da);border-color:#ccd0da}
+#root .heart3d[data-backdrop=rose] .heart3d-stage{background:radial-gradient(ellipse at 52% 39%,#fff7ef,#f1d7ce 64%,#c49c99);border-color:#d9b4ae}
+#root .heart3d[data-backdrop=slate] .heart3d-stage{background:radial-gradient(ellipse at 50% 45%,#5a6c7e,#233243 70%,#131d28)}
+#root .heart3d[data-backdrop=ink] .heart3d-stage{background:radial-gradient(#27252c,#07070b 82%)}
+#root .heart3d:is([data-backdrop=pearl],[data-backdrop=rose]) .heart3d-orientation{background:#322735b8;border-radius:12px}
+#root .heart3d:is([data-backdrop=pearl],[data-backdrop=rose]) .heart3d-leaders path{stroke:#694956}
+#root .heart3d .heart3d-stage canvas{touch-action:none}
+#root .heart3d .heart3d-stage canvas:focus-visible{outline-offset:-4px}
+#root .heart3d button.anatomy-pin{white-space:nowrap!important;overflow-wrap:normal;word-break:normal;padding:0!important;font-variant-numeric:tabular-nums;position:absolute;pointer-events:auto;display:grid;place-items:center;transform:translate(-50%,-50%);border:2px solid #fff;background:#411c2f;color:white;border-radius:50%;height:32px;width:32px;min-height:0;min-width:0;box-shadow:0 2px 6px #22091f55;font-size:.89rem;font-weight:700;line-height:1}
+#root .heart3d button.anatomy-pin[aria-pressed=true]{background:#fcde95;color:#50162a}
+.atlas-focus,.point-index{display:grid;gap:.55rem;min-width:0}
+.atlas-focus p,.point-index p{font-size:.9rem;line-height:1.45;margin:0}
+.atlas-focus input{flex:1;min-width:65px;accent-color:#93183c}
+.atlas-palette span{margin-right:auto;font-weight:600}
+#root .heart3d :is(.atlas-magnify,.atlas-palette) button{min-width:42px;min-height:42px;padding:.3rem .5rem;display:grid;place-items:center}
+.atlas-palette i{display:block;width:24px;height:24px;border-radius:50%;border:1px solid #86727c66}
+#root .heart3d .point-index>button{width:100%;min-height:44px}
+.point-index>div{display:grid;gap:.32rem;max-height:16rem;overflow:auto;padding:.2rem;overscroll-behavior:contain}
+#root .heart3d .point-index>div button{display:flex;gap:.55rem;align-items:center;justify-content:flex-start;text-align:left;white-space:normal;font-size:.91rem;padding:.5rem;min-height:44px}
+.point-index input{width:100%;padding:.6rem;border-radius:12px;border:1px solid #ddc9d0;min-width:0}
+.point-index b{min-width:1.7rem;display:grid;place-items:center;height:1.7rem;border-radius:50%;background:#411c2f;color:white}
+@media(max-width:700px){
+ #root .heart3d .atlas-focus{order:-5}
+ #root .heart3d .point-index{order:-4}
+ #root .measure-step button{font-size:.85rem;padding:.35rem}
+ #root .interactive-calipers{padding:.5rem}
+}

@@ -10,7 +10,7 @@ export type Mesh = {
   color: Vector
   activation?: Float32Array
 }
-export type Camera = { yaw: number; pitch: number; zoom: number; center?:Vector; scale?:number }
+export type Camera = { yaw: number; pitch: number; zoom: number; panX?:number; panY?:number; center?:Vector; scale?:number }
 export type Mode = 'surface' | 'inside' | 'conduction' | 'axis'
 export type Layer = { color: Vector; opacity?: number; light?: number; emission?: number; wave?: number; reverse?: boolean; waveColor?: Vector; disorganized?: boolean; contraction?: number }
 type Matrix = Float32Array
@@ -27,14 +27,14 @@ function multiply(a: Matrix, b: Matrix): Matrix {
 
 function cameraMatrix(camera: Camera, aspect: number): Matrix {
   const ratio = Math.max(aspect, 0.1)
-  const focal = 1 / Math.tan(Math.PI / 10)
+  const focal = camera.zoom / Math.tan(Math.PI / 10)
   const projection = new Float32Array([
     focal / ratio, 0, 0, 0,
     0, focal, 0, 0,
-    0, 0, -1.02, -1,
+    -(camera.panX??0), -(camera.panY??0), -1.02, -1,
     0, 0, -0.2, 0,
   ])
-  const translation = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -3.75 / camera.zoom, 1])
+  const translation = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -3.75, 1])
   return multiply(projection, translation)
 }
 

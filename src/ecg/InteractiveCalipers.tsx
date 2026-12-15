@@ -86,7 +86,9 @@ export function InteractiveCalipers({
   const instQtc = rateBpm && rateBpm > 0 && dtMs >= 150 && dtMs <= 900 ? Math.round(dtMs / Math.cbrt(60 / rateBpm)) : null;
   const hasManual = !!manualWindows && Object.keys(manualWindows).length > 0;
 
-  const effectiveGainMmMv = typeof gainMmMv === 'number' ? gainMmMv : 10;
+  let peak=0
+  if(trace)for(const v of trace)peak=Math.max(peak,Math.abs(v))
+  const effectiveGainMmMv = typeof gainMmMv === 'number' ? gainMmMv : peak<=1.45?10:peak<=2.9?5:2.5;
   const v1 = sampleVoltageMv(trace, t1, sampleRateHz, effectiveDurationSec);
   const v2 = sampleVoltageMv(trace, t2, sampleRateHz, effectiveDurationSec);
   const dvMv = v1 !== null && v2 !== null ? v2 - v1 : null;
@@ -126,93 +128,34 @@ export function InteractiveCalipers({
       aria-label={es ? 'Compás interactivo de intervalos' : 'Interactive interval calipers'}
       onKeyDown={handleContainerKeyDown}
     >
-      <div className="caliper-header">
-        <label className="caliper-toggle">
-          <input type="checkbox" checked={enabled} onChange={(e) => onToggle(e.target.checked)} />
-          <span>{es ? 'Compás interactivo (← / → 4 ms · Shift 20 ms)' : 'Interactive calipers (← / → 4 ms · Shift 20 ms)'}</span>
-        </label>
-        {hasManual && (
-          <button type="button" className="button button--subtle" onClick={onClearManual}>
-            {es ? 'Restablecer medidas manuales' : 'Clear manual overrides'}
-          </button>
-        )}
-      </div>
-
       {enabled && (
-        <div className="caliper-body" tabIndex={0}>
-          <div className="caliper-pick-group" role="group" aria-label={es ? 'Modo de clic en el trazado' : 'Trace click mode'}>
-            {([
-              { mode: 'seek', es: 'Cursor', en: 'Seek' },
-              { mode: 't1', es: 'Colocar t₁', en: 'Place t₁' },
-              { mode: 't2', es: 'Colocar t₂', en: 'Place t₂' },
-            ] as const).map((item) => (
-              <button
-                key={item.mode}
-                type="button"
-                className={`button button--subtle${effectivePickMode === item.mode ? ' selected' : ''}`}
-                aria-pressed={effectivePickMode === item.mode}
-                onClick={() => onPickModeChange?.(item.mode)}
-              >
-                {es ? item.es : item.en}
+        <div className="measure-panel">
+          <div className="measure-row">
+            {(['t1','t2'] as const).map((id,i)=><div className={'measure-step '+id} key={id}>
+              <button type="button" onClick={()=>onPickModeChange?.(id)} aria-pressed={effectivePickMode===id}>
+                <b>{i?'B':'A'}</b> {(i?t2:t1).toFixed(3)} s
               </button>
-            ))}
+              {[-.004,.004].map(delta=><button key={delta} type="button" aria-label={(i?'B':'A')+(delta<0?' −4 ms':' +4 ms')} onClick={()=>nudge(id,delta)}>{delta<0?'−4':'+4'} ms</button>)}
+            </div>)}
           </div>
-
-          <div className="caliper-row">
-            <div className="caliper-cursor">
-              <label>
-                <strong>t₁ (s)</strong>
-                <input
-                  type="number"
-                  min={0}
-                  max={effectiveDurationSec || 10}
-                  step={0.004}
-                  value={Number(t1.toFixed(3))}
-                  onChange={(e) => Number.isFinite(e.target.valueAsNumber) && onChangeT1(clamp(e.target.valueAsNumber))}
-                  onKeyDown={(e) => handleKey('t1', e)}
-                />
-              </label>
-              <div className="caliper-nudge">
-                <button type="button" onClick={() => nudge('t1', -0.02)} aria-label="t1 -20 ms">−20</button>
-                <button type="button" onClick={() => nudge('t1', -0.004)} aria-label="t1 -4 ms">−4</button>
-                <button type="button" onClick={() => nudge('t1', 0.004)} aria-label="t1 +4 ms">+4</button>
-                <button type="button" onClick={() => nudge('t1', 0.02)} aria-label="t1 +20 ms">+20</button>
-                <button type="button" onClick={() => onChangeT1(clamp(cursor))}>{es ? 'Desde cursor' : 'From cursor'}</button>
-              </div>
-            </div>
-
-            <div className="caliper-cursor">
-              <label>
-                <strong>t₂ (s)</strong>
-                <input
-                  type="number"
-                  min={0}
-                  max={effectiveDurationSec || 10}
-                  step={0.004}
-                  value={Number(t2.toFixed(3))}
-                  onChange={(e) => Number.isFinite(e.target.valueAsNumber) && onChangeT2(clamp(e.target.valueAsNumber))}
-                  onKeyDown={(e) => handleKey('t2', e)}
-                />
-              </label>
-              <div className="caliper-nudge">
-                <button type="button" onClick={() => nudge('t2', -0.02)} aria-label="t2 -20 ms">−20</button>
-                <button type="button" onClick={() => nudge('t2', -0.004)} aria-label="t2 -4 ms">−4</button>
-                <button type="button" onClick={() => nudge('t2', 0.004)} aria-label="t2 +4 ms">+4</button>
-                <button type="button" onClick={() => nudge('t2', 0.02)} aria-label="t2 +20 ms">+20</button>
-                <button type="button" onClick={() => onChangeT2(clamp(cursor))}>{es ? 'Desde cursor' : 'From cursor'}</button>
-              </div>
-            </div>
+          <div className="measure-result"><strong>Δt {dtMs} ms</strong><span>ΔV {dvMv===null?'—':formatMv(dvMv)}</span>
+            <button type="button" aria-pressed={effectivePickMode==='seek'} onClick={()=>onPickModeChange?.('seek')}>Cursor</button>
+            <button type="button" onClick={()=>onToggle(false)}>{es?'Cerrar compás':'Close calipers'}</button>
           </div>
-
-          <div className="caliper-readout">
-            <span><strong>Δt:</strong> {dtMs} ms</span>
-            {instRate !== null && <span><strong>{es ? 'FC instantánea' : 'Inst. HR'}:</strong> {instRate} {es ? 'lpm' : 'bpm'}</span>}
-            {instQtc !== null && <span><strong>QTc Fridericia:</strong> {instQtc} ms</span>}
-          </div>
-
+          <details><summary>{es?'Ajuste manual, voltaje y referencia':'Manual adjustment, voltage and baseline'}</summary>
+            {(['t1','t2'] as const).map((id,i)=><div key={id} className="measure-result">
+              <label>{i?'B':'A'} (s) <input type="number" min={0} max={effectiveDurationSec} step={.001} value={Number((i?t2:t1).toFixed(3))}
+                onChange={e=>{if(Number.isFinite(e.target.valueAsNumber))(i?onChangeT2:onChangeT1)(clamp(e.target.valueAsNumber))}}
+                onKeyDown={e=>handleKey(id,e)}/></label>
+              <button type="button" onClick={()=>nudge(id,-.02)}>−20 ms</button>
+              <button type="button" onClick={()=>nudge(id,.02)}>+20 ms</button>
+              <button type="button" onClick={()=>(i?onChangeT2:onChangeT1)(clamp(cursor))}>{es?'Desde cursor':'From cursor'}</button>
+            </div>)}
+            {instRate!==null&&<p>{es?'Si A–B corresponde a un RR':'If A–B is an RR interval'} · {instRate} {es?'lpm':'bpm'}</p>}
+            {instQtc!==null&&<p>{es?'Si A–B corresponde al QT':'If A–B is QT'} · QTc Fridericia {instQtc} ms</p>}
           <div className="caliper-voltage">
-            <span><strong>v(t₁):</strong> {v1 !== null ? formatMv(v1) : '—'}</span>
-            <span><strong>v(t₂):</strong> {v2 !== null ? formatMv(v2) : '—'}</span>
+            <span><strong>A:</strong> {v1 !== null ? formatMv(v1) : '—'}</span>
+            <span><strong>B:</strong> {v2 !== null ? formatMv(v2) : '—'}</span>
             <span><strong>ΔV:</strong> {dvMv !== null && dvMm !== null ? `${formatMv(dvMv)} (${formatMm(dvMm)} @ ${effectiveGainMmMv} mm/mV)` : '—'}</span>
             {refMv !== null && refMv !== undefined && Number.isFinite(refMv) && (
               <span><strong>{es ? 'Ref.' : 'Ref'}:</strong> {formatMv(refMv)}</span>
@@ -240,7 +183,9 @@ export function InteractiveCalipers({
             </button>
           </div>
 
+          </details>
           <div className="caliper-apply">
+            {hasManual&&<button type="button" onClick={onClearManual}>{es?'Restablecer medidas manuales':'Clear manual overrides'}</button>}
             <span>{es ? `Aplicar [${start.toFixed(3)}–${end.toFixed(3)} s] en ${captureLead} a:` : `Apply [${start.toFixed(3)}–${end.toFixed(3)} s] on ${captureLead} to:`}</span>
             {(['prMs', 'qrsMs', 'qtMs'] as const).map((key) => {
               const label: Record<keyof Pick<Measurements, 'prMs' | 'qrsMs' | 'qtMs'>, string> = {
@@ -253,7 +198,7 @@ export function InteractiveCalipers({
                   key={key}
                   type="button"
                   className="button button--subtle"
-                  disabled={dtMs < 20}
+                  disabled={dtMs < 20||effectivePickMode!=='seek'||end>duration}
                   onClick={() => onApplyWindow(key, { lead, captureLead, start, end })}
                 >
                   {label[key]} ({dtMs} ms)
