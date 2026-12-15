@@ -1,6 +1,5 @@
 import {AcademyReading,useAcademyModel} from './study/AcademyReading'
 import {names as academyNames} from './study/academyModel'
-import {AtlasChoice} from './anatomy/AtlasChoice'
 import {LiveReferences} from './integrations/LiveReferences'
 import {blindCase,compareLabels} from './study/independent'
 import {checkRate} from './ecg/signalSupport'
@@ -302,7 +301,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
   const duration = trace?.seconds ?? 0
   const [syncWithEcg, setSyncWithEcg] = useState(true)
   const annotated = longSelected?analysis.rhythmAnalysis?.markers:analysis.leads.find(l=>l.lead===lead)?.markers ?? item.markersByLead?.[lead] ?? item.markers
-  const markers = annotated && syncWithEcg ? annotated : undefined
+  const markers = annotated?.length && syncWithEcg && !teachingEnabled ? annotated : undefined
   const active: Marker | null = markers?.find(marker => marker.start <= cursor && marker.end >= cursor) ?? null
   const [span,setSpan]=useState(()=>window.matchMedia('(max-width: 640px)').matches?2.5:5)
   const windowLength = duration > 0 ? Math.min(duration, span) : span
@@ -317,7 +316,12 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
   useEffect(()=>{if(activeTab!=='summary')setPlaying(false)},[activeTab])
   const from = Math.max(0, Math.min(Math.floor(cursor / windowLength) * windowLength, duration - windowLength))
   const teaching=teachingCycle(cursor,resolved.rateBpm,teachingPattern)
-  const teachingPlayback=teachingEnabled || (syncWithEcg && playing && !markers?.length)
+  const teachingPlayback=teachingEnabled
+  const syncLabel = teachingPlayback ? (es?'Secuencia docente independiente del ECG':'Teaching sequence independent of ECG')
+    : !annotated?.length ? (es?'Sin marcas para sincronizar esta derivación · vista manual':'No timing markers for this lead · manual view')
+    : !syncWithEcg ? (es?'Vista manual':'Manual view')
+    : item.automaticMarkers ? (es?'Activación según las marcas estimadas del ECG':'Activation follows estimated ECG markers')
+    : (es?'Activación según las marcas del ECG':'Activation follows ECG markers')
   const activePhase = teachingPlayback ? teaching.phase : markers?.length ? active?.phase ?? null : manualPhase
   const phaseProgress = teachingPlayback ? teaching.progress : active ? (cursor - active.start) / (active.end - active.start) : 0.73
   useEffect(()=>{onSnapshot?.({lead,cursor,context,longSelected})},[lead,cursor,context,longSelected,onSnapshot])
@@ -367,7 +371,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
     setPlaying(false)
     setManualPhase(phase)
     const marker = annotated?.find(entry => entry.phase === phase && entry.start >= from) ?? annotated?.find(entry => entry.phase === phase)
-    if (marker) seek(marker.start + (marker.end - marker.start) * 0.73)
+    if (marker && syncWithEcg) seek(marker.start + (marker.end - marker.start) * 0.73)
   }
   function step() {
     setTeachingEnabled(false)
@@ -609,11 +613,11 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
           <div className="trace-jumps"><strong>{es?'Corazón 3D':'3D heart'} · {longSelected?'II':lead}</strong>
             <button type="button" className="button" onClick={()=>tabsRef.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus()}>{es?'Volver al ECG':'Back to ECG'} ↑</button></div>
         <div className="model-column">
-          <AtlasChoice es={es} localMode={localMode} enableExternal={enableExternal}><section className="card heart-card" aria-label={copy.conductionModel}>
+          <section className="card heart-card" aria-label={copy.conductionModel}>
             <div className="heart-head">
-              <div className="section-title"><div><h2>{ui[language].heart}</h2><p>{ui[language].reference}</p></div></div>
+              <div className="section-title"><div><h2>{ui[language].heart}</h2><p>{syncLabel}</p></div></div>
               <label className="heart-sync-badge">
-                <input type="checkbox" checked={syncWithEcg} onChange={e => setSyncWithEcg(e.target.checked)}/>
+                <input type="checkbox" checked={syncWithEcg && !!annotated?.length && !teachingEnabled} disabled={!annotated?.length} onChange={e => {setTeachingEnabled(false);setSyncWithEcg(e.target.checked)}}/>
                 <span>{language === 'es' ? 'Sincronizar con ECG' : 'Sync with ECG'}</span>
               </label>
             </div>
@@ -657,7 +661,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
             )}
             <LazyErrorBoundary language={language} onHome={onHome} resetKey={item.id}>
               <Suspense fallback={<p className="anatomy-loading" role="status">{ui[language].loadingModel}</p>}>
-                <Heart3D lead={lead} cursor={cursor} markers={syncWithEcg && !teachingPlayback ? markers : undefined} onSeek={value=>{setPlaying(false);seek(value)}} language={language} phase={activePhase} progress={phaseProgress} activation={teachingPlayback ? teaching : undefined} finding={teachingEnabled ? teachingPattern : item.pattern} playing={playing} axisDeg={resolved.axisDeg} allowRemote={!researchEnabled && item.origin !== 'research'}/>
+                <Heart3D lead={lead} cursor={cursor} markers={syncWithEcg && !teachingPlayback ? markers : undefined} onSeek={value=>{setTeachingEnabled(false);setPlaying(false);seek(value)}} language={language} phase={activePhase} progress={phaseProgress} activation={teachingPlayback ? teaching : undefined} finding={teachingEnabled ? teachingPattern : item.pattern} playing={playing} axisDeg={resolved.axisDeg} allowRemote={!researchEnabled && item.origin !== 'research'}/>
               </Suspense>
             </LazyErrorBoundary>
             <div className="heart-footer"><div className="phase-controls" aria-label={copy.phase}>{phases.map(phase => <button key={phase} disabled={item.pattern === 'af' && phase === 'p'} aria-pressed={activePhase === phase} onClick={() => selectPhase(phase)}>{copy.phaseLabels[phase]}</button>)}</div><button className="icon-button heart-step" aria-label={copy.nextPhase} onClick={step}><Icon name="step"/></button></div>
@@ -667,7 +671,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
             {item.automaticMarkers && !teachingPlayback && <p className="heart-caption">{language === 'es' ? 'Límites temporales estimados automáticamente; no son anotaciones clínicas verificadas.' : 'Automatically estimated temporal boundaries; these are not verified clinical annotations.'}</p>}
             {!localMode && <BioDigitalPanel language={language}/>}
             <p className="heart-caption">{activePhase ? copy.phaseNames[activePhase] : item.pattern === 'af' ? copy.disorganized : copy.betweenPhases}{!markers && ` · ${copy.referenceDiagram}`}{playing && !item.synchronized && annotated && ` · ${copy.annotatedQrs}`}</p>
-          </section></AtlasChoice>
+          </section>
         </div>
         </section>}
       </div>
