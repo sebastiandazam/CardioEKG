@@ -13,11 +13,10 @@ body {background:radial-gradient(ellipse at 88% 0%,#ffece7,transparent 45rem),#f
 .landing-actions button {padding:14px 20px;font-size:1rem}
 .landing-actions .landing-start {color:#681334;background:#fff5ee}
 .landing-actions .landing-try {background:#420e2480;color:white}
-.heart-illustration {position:absolute;pointer-events:none;right:0;top:50%;transform:translateY(-50%);width:45%;height:94%;display:grid;place-items:center;isolation:isolate}
-.heart-illustration img,.heart-illustration svg,.heart-orbit {position:absolute}
-.heart-illustration img {width:80%;height:80%;object-fit:contain;z-index:1;filter:hue-rotate(-12deg) saturate(.76) drop-shadow(0 18px 26px #33001388)}
-.heart-illustration svg {width:112%;right:0;top:51%;transform:translateY(-50%);mask-image:linear-gradient(90deg,transparent,#000 17%,#000 93%,transparent)}
-.heart-orbit {width:68%;aspect-ratio:1;border:1px solid #ffe7d755;border-radius:50%;background:radial-gradient(circle,#ffb38360,transparent 70%);border-style:dashed;opacity:.65}
+.rhythm-strip {position:absolute;pointer-events:none;right:0;top:50%;transform:translateY(-50%);width:49%;mask-image:linear-gradient(90deg,transparent,#000 17%,#000 91%,transparent)}
+.rhythm-strip::before {content:"";position:absolute;inset:-18% 0;background-image:linear-gradient(#fff2 1px,transparent 1px),linear-gradient(90deg,#fff2 1px,transparent 1px);background-size:24px 24px;mask-image:radial-gradient(ellipse,#000,transparent 72%)}
+.rhythm-strip svg {display:block;width:100%;filter:drop-shadow(0 0 6px #ff935c99)}
+.rhythm-light {display:none}
 .landing-page .landing-process {background:none;padding-inline:4%;column-gap:3%}
 .landing-page .process-steps li {background:none;border-radius:0;padding:14px 2px 0;border:0;border-top:2px solid #b73957}
 .process-steps li h3 {font-size:1.06rem}
@@ -35,10 +34,7 @@ body {background:radial-gradient(ellipse at 88% 0%,#ffece7,transparent 45rem),#f
  .landing-content>p {max-width:39ch;margin-top:20px}
  .landing-content .landing-actions {margin-top:18px;gap:10px}
  .landing-content .landing-actions button {font-size:.9rem;padding:12px 10px}
- .heart-illustration {inset:auto;position:relative;order:2;transform:none;width:100%;height:clamp(190px,52vw,260px);margin-bottom:18px}
- .heart-illustration img {height:100%}
- .heart-illustration svg {width:100%}
- .heart-orbit {width:auto;height:86%}
+ .rhythm-strip {inset:auto;position:relative;order:2;transform:none;width:min(100%,460px);margin:-10px auto 10px}
  .landing-page .process-steps {grid-template-columns:1fr}
  .landing-page .landing-process {padding-top:26px}
 }
@@ -65,10 +61,10 @@ body {background:radial-gradient(ellipse at 88% 0%,#ffece7,transparent 45rem),#f
 @media(prefers-reduced-motion:no-preference) {
  @keyframes cardio-enter {from{opacity:.15;transform:translateY(8px)}to{opacity:1;transform:none}}
  @keyframes cardio-fade {from{opacity:.35}to{opacity:1}}
- @keyframes cardio-scan {from{stroke-dashoffset:150}to{stroke-dashoffset:-850}}
- .ecg-sweep {stroke-dasharray:150 850;filter:drop-shadow(0 0 4px #ffe0a5);animation:cardio-scan 2.25s ease-in-out 2}
+ @keyframes cardio-scan {from{mask-position:76% 0}to{mask-position:24% 0}}
+ .rhythm-light {display:inline;mask-image:linear-gradient(90deg,transparent 39%,#000 49%,#000 50%,transparent 51%);mask-size:300% 100%;mask-repeat:no-repeat;animation:cardio-scan 2.6s linear infinite}
  .landing-content,.process-steps li,.intake-sheet,.atlas-selected {animation:cardio-enter .36s ease-out}
- .viewer-tabpanel,.heart-illustration img,.case-content .viewer-quick-link {animation:cardio-fade .25s ease-out}
+ .viewer-tabpanel,.case-content .viewer-quick-link {animation:cardio-fade .25s ease-out}
  .process-steps li:nth-child(2){animation-duration:.46s}
  .process-steps li:nth-child(3){animation-duration:.56s}
  .landing-actions button,.viewer-quick-link,.library-case {transition:transform .18s ease-out,box-shadow .18s ease-out}

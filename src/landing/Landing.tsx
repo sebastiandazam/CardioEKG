@@ -41,13 +41,21 @@ export function Landing({ clinical, onStart, onExample }: { clinical: boolean; o
     <section className="landing-hero" aria-labelledby="landing-title">
       <Gradient/>
       <div className="hero-shade"/>
-      <div className="heart-illustration" aria-hidden="true">
-        <div className="heart-orbit"/>
-        <img src="./heart-engraving.webp" width="1254" height="1254" fetchPriority="high" alt=""/>
-        <svg viewBox="0 0 540 140" fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <defs><path id="hero-ecg" d="M0 88H42q5 0 9-6t10 0q4 6 9 6h15l5 6 8-59 8 78 6-26 22 1c13 0 16-20 30-20s17 20 30 20h34q5 0 9-6t10 0q4 6 9 6h15l5 6 8-59 8 78 6-26 22 1c13 0 16-20 30-20s17 20 30 20h34q5 0 9-6t10 0q4 6 9 6h15l5 6 8-59 8 78 6-26 22 1c13 0 16-20 30-20s17 20 30 20"/></defs>
-          <use href="#hero-ecg" stroke="#ffecc7" strokeOpacity=".52" strokeWidth="1.6"/>
-          <use href="#hero-ecg" className="ecg-sweep" stroke="#fff2d8" strokeWidth="2.6"/>
+      <div className="rhythm-strip" aria-hidden="true">
+        <svg viewBox="0 0 600 300" fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <defs>
+            <path id="landing-beat" d="M0 180 H23 C34 180 35 166 44 166 S54 180 65 180 H76 L82 191 L91 47 Q92 37 93 48 L101 233 Q102 240 103 232 L111 179 Q118 178 126 179 C141 180 145 147 162 147 S181 180 200 180"/>
+            <g id="landing-rhythm">
+              <use href="#landing-beat"/>
+              <use href="#landing-beat" x="200"/>
+              <use href="#landing-beat" x="400"/>
+            </g>
+          </defs>
+          <use href="#landing-rhythm" stroke="#ffdec0" strokeWidth="2.6"/>
+          <g className="rhythm-light" stroke="#fffef4">
+            <use href="#landing-rhythm" strokeWidth="9" opacity=".26"/>
+            <use href="#landing-rhythm" strokeWidth="4"/>
+          </g>
         </svg>
       </div>
       <div className="landing-content">
