@@ -69,8 +69,8 @@ export function ClinicalContextForm({
         <h3>{es ? 'Contexto clínico opcional' : 'Optional clinical context'}</h3>
         <p>
           {es
-            ? 'Puedes confirmar el ECG sin responder. Las opciones ayudan a priorizar hipótesis; la nota se incluye en el prompt para OpenEvidence y su inclusión en el PDF es opcional. Evita nombres e identificadores.'
-            : 'You can confirm the ECG without answering. Options help prioritize hypotheses; the note is included in the OpenEvidence prompt and inclusion in the PDF is optional. Avoid names and identifiers.'}
+            ? 'Puedes confirmar el ECG sin responder. Las opciones ayudan a priorizar hipótesis. La nota se excluye de la consulta de IA y su inclusión en el PDF es opcional. Evita nombres e identificadores.'
+            : 'You can confirm the ECG without answering. Options help prioritize hypotheses. Notes are excluded from AI prompts and optional in the PDF. Avoid names and identifiers.'}
         </p>
       </header>
       <div className="context-body">

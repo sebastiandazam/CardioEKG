@@ -57,6 +57,7 @@ import './reading.css'
 import './interface.css'
 import './glass.css'
 import './review.css'
+import './integrations/medicalAI.css'
 import {CrossCheck} from './ecg/CrossCheck'
 import {FormulaReview} from './ecg/FormulaReview'
 import { BrandLogo } from './BrandLogo'
@@ -167,7 +168,7 @@ function Evidence({analysis, context, recordingContext, localMode, enableExterna
 }) {
   const {language} = useLanguage()
   const prompt = makeAnalysisPrompt(analysis, language, {...context, freeText: undefined}, recordingContext)
-  return <OpenEvidencePanel enableExternal={enableExternal} language={language} prompt={localMode?prompt:makeAnalysisPrompt(analysis,language,{...context,freeText:undefined},recordingContext,true)} comparison={prompt} localMode={localMode}
+  return <OpenEvidencePanel enableExternal={enableExternal} language={language} prompt={makeAnalysisPrompt(analysis,language,{...context,freeText:undefined},recordingContext,true)} comparison={prompt} localMode={localMode}
     />
 }
 
@@ -473,7 +474,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
         ['details','book','Detalles','Details'],
         ['summary','wave','ECG y 3D','ECG & 3D'],
         ['context','history','Historia','History'],
-        ['evidence','external','OpenEvidence','OpenEvidence'],
+        ['evidence','external','IA médica','Medical AI'],
         ['report','report','Informe','Report'],
       ] as const).map(([key,icon,spanish,english])=>(
         <button key={key} type="button" role="tab" id={'tab-'+key}
