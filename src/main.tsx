@@ -220,6 +220,13 @@ function Viewer({ item, openLibrary, onHome, onDiscard, intake,snapshot,onSnapsh
   const [visitedEvidence,setVisitedEvidence]=useState(false)
   useEffect(()=>{if(activeTab==='evidence')setVisitedEvidence(true)},[activeTab])
   useEffect(()=>{if(localMode){setReviews({});setExternalEvidence(undefined)}},[localMode])
+  const reviewedInput=useRef(analysisItem.clinicalContext)
+  useEffect(()=>{
+    if(reviewedInput.current!==context){
+      setReviews({});setExternalEvidence(undefined)
+      reviewedInput.current=context
+    }
+  },[context])
   const [externalEvidence,setExternalEvidence]=useState<ExternalEvidenceNote|undefined>(snapshot?.externalEvidence??item.externalEvidence);
   const [includeExternalEvidence,setIncludeExternalEvidence]=useState(false);
   useEffect(()=>setIncludeExternalEvidence(false),[externalEvidence]);

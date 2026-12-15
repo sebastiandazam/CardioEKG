@@ -10,7 +10,7 @@ def interval(t,n):
 def val(x,n):return interval(x,n)[0]
 codes=[('FA','164889003','af-consider','atrial-fibrillation',''),('BCRD','713427006','rbbb-morphology','rbbb-complete','59118001'),('BCRI','733534002','lbbb-morphology','lbbb-complete-aha','164909002'),('BAV1','270492004','pr-long','first-degree-av-block','')]
 table=csv.writer(open(dest/'Metricas.csv','w',encoding='utf-8-sig',newline=''))
-table.writerow('Ruta Grupo Patron Tipo VP FP FN VN Sensibilidad IC_inf IC_sup Especificidad IC_inf IC_sup VPP VPN F1'.split())
+table.writerow('Ruta Grupo Patron Tipo VP FP FN VN Sensibilidad Se_inf Se_sup Especificidad Sp_inf Sp_sup VPP VPN F1'.split())
 raw=csv.writer(open(dest/'Comparacion.csv','w',encoding='utf-8-sig',newline=''))
 raw.writerow(['Base','ID','Hipótesis previa','Resolución previa','Hipótesis actual','Resolución actual','Hallazgos previos','Hallazgos actuales','Prioridad primaria anterior','Prioridad primaria actual'])
 for k in ['ptb','ext']:
