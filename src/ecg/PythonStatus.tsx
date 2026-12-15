@@ -51,8 +51,8 @@ export function PythonStatus({
           <summary>
             <span>
               {es
-                ? `Motor Python local listo · ${noteCount} nota(s) de calidad y límites`
-                : `Local Python engine ready · ${noteCount} quality & limit note(s)`}
+                ? `Calidad y límites (${noteCount})`
+                : `Quality and limits (${noteCount})`}
             </span>
           </summary>
           {state.result?.quality.refinement && (

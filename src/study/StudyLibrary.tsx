@@ -230,7 +230,7 @@ export function StudyLibrary({
           className={`button ${activeTab === 'open' ? 'button--primary' : 'button--subtle'}`}
           onClick={() => setActiveTab('open')}
         >
-          {es ? `Casos interactivos (${entries.length+bank.length || '…'})` : `Interactive cases (${entries.length+bank.length || '…'})`}
+          {es ? `Interactivos` : `Interactive cases`}
         </button>
         <button
           type="button"
@@ -239,7 +239,7 @@ export function StudyLibrary({
           className={`button ${activeTab === 'wave' ? 'button--primary' : 'button--subtle'}`}
           onClick={() => setActiveTab('wave')}
         >
-          {es ? 'Wave-Maven (6 locales + 541)' : 'Wave-Maven (6 local + 541)'}
+          {es ? 'Wave-Maven' : 'Wave-Maven'}
         </button>
       </div>
 
@@ -254,10 +254,7 @@ export function StudyLibrary({
         </div>
       ) : (
         <>
-          <div className="academy-nav">
-          {['all','bank','guided'].map((s,i)=><button className="button" key={s} aria-pressed={scope===s} onClick={()=>setScope(s)}>{(es?['Todos','Academia · '+bank.length,'Guiados · '+bank.filter(x=>x.guided).length]:['All','Academy · '+bank.length,'Guided · '+bank.filter(x=>x.guided).length])[i]}</button>)}
-          {bankError&&<span role="alert">{es?'Banco no disponible. Recarga para reintentar.':'Bank unavailable. Reload to retry.'}</span>}
-          </div>
+
           <div className="study-controls">
             <div className="search-box">
               <label htmlFor="study-search">{es ? 'Buscar por diagnóstico, hallazgo, derivación o fuente' : 'Search by diagnosis, finding, lead, or dataset'}</label>
@@ -266,10 +263,17 @@ export function StudyLibrary({
                 type="search"
                 value={query}
                 onChange={e => startTransition(() => setQuery(e.target.value))}
-                placeholder={es ? 'Ej.: STEMI, WPW, QT largo, BCRIHH, fibrilación, PTB-XL…' : 'E.g. STEMI, WPW, long QT, LBBB, AFib, PTB-XL…'}
+                placeholder={es ? 'Ej. QT largo, WPW, V1…' : 'E.g. STEMI, WPW, long QT, LBBB, AFib, PTB-XL…'}
               />
             </div>
 
+            <details className="case-filters">
+              <summary>{es?'Filtros':'Filters'}{(scope!=='all'||category!=='all'||source!=='all')?' •':''}</summary>
+              <div>
+          <div className="academy-nav">
+          {['all','bank','guided'].map((s,i)=><button className="button" key={s} aria-pressed={scope===s} onClick={()=>setScope(s)}>{(es?['Todos','Academia · '+bank.length,'Guiados · '+bank.filter(x=>x.guided).length]:['All','Academy · '+bank.length,'Guided · '+bank.filter(x=>x.guided).length])[i]}</button>)}
+          {bankError&&<span role="alert">{es?'Banco no disponible. Recarga para reintentar.':'Bank unavailable. Reload to retry.'}</span>}
+          </div>
             <div className="filter-group">
               <label htmlFor="category-select">{es ? 'Categoría' : 'Category'}</label>
               <select id="category-select" value={category} onChange={e => setCategory(e.target.value)}>
@@ -291,6 +295,8 @@ export function StudyLibrary({
               </select>
             </div>
 
+              </div>
+            </details>
             <div className="quiz-toggle-container">
               <label className="toggle-label" htmlFor="quiz-mode-toggle">
                 <input
@@ -300,10 +306,10 @@ export function StudyLibrary({
                   onChange={e => setQuizMode(e.target.checked)}
                 />
                 <span className="toggle-text">
-                  {es ? 'Modo Autoevaluación (Quiz)' : 'Quiz Mode (Hide Diagnosis)'}
+                  {es ? 'Autoevaluación' : 'Hide diagnosis'}
                 </span>
               </label>
-              <small className="toggle-hint">
+              <small className="sr-only">
                 {quizMode
                   ? es ? 'Oculta título y diagnóstico hasta revelarlos en el Cardioscopio.' : 'Hides title and diagnosis until revealed inside the Cardioscope.'
                   : es ? 'Modo estudio con diagnóstico visible.' : 'Standard study mode with visible diagnosis.'}
@@ -336,7 +342,7 @@ export function StudyLibrary({
                     <p className="study-vignette">{entry.clinicalVignette[language]}</p>
 
                     {demoText && <div className="study-context-pill">{demoText}</div>}
-                    {!quizMode && <p className="study-summary">{entry.summary[language]}</p>}
+                    {!quizMode && <details className="study-description"><summary>{es?'Resumen del caso':'Case summary'}</summary><p>{entry.summary[language]}</p></details>}
 
                     <div className="study-actions">
                       <button

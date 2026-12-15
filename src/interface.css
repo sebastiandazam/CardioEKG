@@ -1,0 +1,263 @@
+/* Shared surfaces and navigation */
+:root{--ink:#172639;--muted:#4c6072;--line:#d9e1e7;--paper:#f4f7f9;--accent:#a01f41;--gutter:clamp(12px,2.4vw,34px);--reading-rule:var(--line);--reading-ink:var(--ink);--reading-accent:var(--accent)}
+html body,body #root{background:var(--paper);color:var(--ink)}
+body #root :is(h1,h2,h3,h4,button,input,select,textarea,summary){font-family:inherit}
+body #root main.content{width:min(100%,1430px);max-width:none;margin:auto;padding:18px var(--gutter) 28px;min-height:calc(100dvh - 150px)}
+body #root main :is(h1,h2,h3){color:var(--ink);letter-spacing:-.022em;line-height:1.22;font-weight:700}
+body #root main h1{font-size:clamp(1.45rem,2.2vw,2rem)}
+body #root main h2{font-size:clamp(1.12rem,1.65vw,1.38rem)}
+body #root main h3{font-size:1.04rem}
+body #root .topbar.app-bar{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;height:auto;min-height:62px;padding:8px var(--gutter);background:white;border-bottom:1px solid var(--line);box-shadow:none}
+body .topbar.app-bar .header-nav button{color:var(--muted);border-radius:9px;min-height:40px}
+body .topbar.app-bar .header-nav button[aria-current=page]{background:#fcecf0;color:var(--accent);box-shadow:none}
+.preferences-button,.preferences form button{display:inline-flex;align-items:center;justify-content:center;gap:9px;border-radius:12px;border:1px solid var(--line);color:var(--ink);background:var(--paper);min-height:42px;padding:8px 13px;font-size:.9rem;font-weight:600;cursor:pointer}
+.preferences-button svg{width:18px;height:18px}
+.preferences-button svg:first-child{color:#087469}
+dialog.preferences{width:min(405px,94vw);padding:0;max-height:90dvh;overflow:auto;border:0;border-radius:20px;margin:auto;box-shadow:0 24px 80px #10213c36;background:white;color:var(--ink)}
+dialog.preferences::backdrop{background:#0b1e34a1}
+.preferences>div{display:grid;gap:20px;padding:22px}
+.preferences form,.preferences .top-right{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.preferences form h2{margin:0;font-size:1.32rem}
+.preferences form button{font-size:1.4rem;line-height:1}
+.preferences .top-right .definition-toggle span{display:inline}
+dialog.preferences .experimental-release,dialog.preferences .release-settings{position:static;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:start;background:transparent;padding:0;margin:0;border:none}
+.preferences .release-version{order:2}
+.preferences .privacy-mode-picker{flex-wrap:wrap;max-width:100%}
+.preferences .language-control button,.preferences .definition-toggle,.preferences .privacy-mode-picker span{min-height:40px}
+body #root .site-footer{background:white;border-top:1px solid var(--line);gap:12px;justify-content:center;flex-wrap:wrap;padding:18px;color:var(--muted)}
+body #root main .card:not(.measure,.heart-card:has([data-night=true])){border-color:var(--line);border-radius:14px;box-shadow:none}
+body #root .button,body #root main :is(.ecg-r-primary,.ecg-r-secondary,.ecg-r-quiet){border-radius:10px;min-height:42px;font-size:.92rem;line-height:1.24;padding:9px 14px;box-shadow:none}
+body #root :is(.button--primary,.ecg-r-primary){background:var(--accent);color:white;border-color:var(--accent)}
+body #root :is(.button--subtle,.ecg-r-secondary,.ecg-r-quiet):not([aria-pressed=true]){background:white;color:var(--ink);border:1px solid var(--line)}
+body #root main :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]),select,textarea){max-width:100%;min-width:0;border-radius:9px;border-color:#cbd6de;line-height:1.35;font-size:1rem}
+body #root .case-content :is(details,details>summary){border-color:var(--line);background:white;color:var(--ink)}
+body #root main :is(.viewer-tabs,.clinical-library,.study-library,.ecg-r-shell,.page-heading){max-width:100%;min-width:0}
+body #root .case-content .page-heading{margin:0 0 14px;padding:0}
+body #root .page-heading h1{margin:0}
+body #root .case-content .page-heading p{margin:6px 0;max-width:70ch}
+/* Landing */
+body #root .landing-page{width:min(100%,1390px);max-width:none;padding:var(--gutter);margin:auto}
+body #root .landing-hero{display:grid;grid-template-columns:1.04fr 1fr;align-items:center;min-height:0;height:auto;border-radius:24px;overflow:hidden;background:radial-gradient(ellipse at 86% 120%,#994060,transparent 61%),linear-gradient(119deg,#101d34,#262849);isolation:isolate}
+.landing-page .landing-hero .hero-shade{background:linear-gradient(90deg,#fff1 1px,transparent 1px),linear-gradient(#fff1 1px,transparent 1px);background-size:28px 28px;mask-image:linear-gradient(90deg,transparent 35%,black)}
+body #root .landing-hero .landing-content{grid-area:1/1;position:relative;width:100%;max-width:none;min-width:0;padding:clamp(32px,5vw,74px) 0 clamp(32px,5vw,74px) clamp(26px,4vw,62px)}
+body #root .landing-hero h1#landing-title{color:white;font-size:clamp(2.3rem,5vw,4.8rem);letter-spacing:-.057em;line-height:1.03;margin:0}
+body #root .landing-hero h1 :is(em,strong){font-family:inherit;font-weight:650;font-style:normal}
+body #root .landing-hero h1 em{color:#ffb6aa}
+body #root .landing-content p{color:#e0e7f1;max-width:42ch;font-size:clamp(1rem,1.4vw,1.16rem);line-height:1.52;margin:18px 0 24px}
+body #root .landing-actions{gap:10px;display:flex;flex-wrap:wrap}
+body #root .landing-actions button{font-size:.96rem;min-height:48px;border-radius:12px;padding:12px 18px;line-height:1.3}
+body #root .landing-start{background:white;color:#18253a}
+body #root .landing-try{color:white;border:1px solid #ffffff80;background:#ffffff0a}
+body #root .landing-hero .rhythm-strip{display:block;position:relative;grid-area:1/2;inset:auto;transform:none;width:100%;height:auto;opacity:1;pointer-events:none}
+body #root .rhythm-strip svg{width:100%;height:auto;display:block}
+body #root .landing-process{padding:26px 0 0;display:block;max-width:none;margin:0}
+body #root .process-title{margin-bottom:14px}
+body #root .process-title p{color:var(--muted);font-size:.9rem;margin-bottom:3px}
+body #root .process-title h2{margin:0;font-size:1.45rem}
+body #root .process-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:0;padding:0}
+body #root .process-steps li{background:white;border:1px solid var(--line);border-radius:16px;padding:20px;min-height:0}
+body #root .process-steps li h3{margin:10px 0 6px}
+body #root .process-steps li p,body #root .landing-privacy{font-size:.95rem;color:var(--muted);line-height:1.5;margin:0}
+body #root .landing-privacy{margin-top:18px;padding:12px 0}
+/* Viewer */
+#root main[data-page=viewer] .viewer-header{margin:0 0 8px;display:flex;flex-wrap:nowrap;align-items:center}
+#root main[data-page=viewer] .viewer-header h1{font-size:clamp(1rem,1.6vw,1.32rem);line-height:1.3;text-wrap:pretty;margin:0}
+#root main .viewer-header-meta{margin:0 0 4px}
+#root .viewer-heading-actions{flex:0 0 auto}
+#root main .clinical-disclaimer.clinical-disclaimer--inline{background:transparent;border:none;margin:5px 0 10px;padding:0;color:#544a48;font-size:.85rem}
+#root main .clinical-disclaimer-row{display:flex;flex-wrap:nowrap;justify-content:start;align-items:center;gap:10px;line-height:1.35}
+#root main .clinical-disclaimer-toggle{flex:none;min-height:36px;background:white;border:1px solid var(--line);padding:5px 9px;border-radius:8px}
+#root main .viewer-tabs{background:#e8eef3;border:none;padding:4px;gap:3px;margin:6px 0 10px;position:static;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));overflow:visible}
+#root main .viewer-tabs button{min-height:42px;background:none;color:#34485c;font-size:.91rem;padding:6px 3px;letter-spacing:0}
+#root main .viewer-tabs button[aria-selected=true]{color:white;background:#203650;box-shadow:0 2px 5px #14263712}
+#root main .measurements-strip-wrap{margin:0 0 6px}
+#root main .measurements.measurements--strip{border-radius:12px;background:var(--line);margin:0}
+#root main .measurements--strip .card.measure{border-radius:0;padding:9px 12px;align-items:center}
+#root main .measurements--strip .measure>div{gap:2px}
+#root main .measurements--strip .measure span{color:var(--muted);font-size:.84rem;line-height:1.2}
+#root main .measurements--strip .measure strong{font-size:1.07rem;line-height:1.28;letter-spacing:0}
+#root main .metric-source:empty{display:none}
+#root main details.python-engine-note--compact{border:0;background:transparent;margin:0;padding:0}
+#root main details.python-engine-note--compact>summary{font-size:.84rem;padding:7px 2px;min-height:36px;background:transparent;justify-content:start;color:var(--muted)}
+#root main .viewer-tabpanel{gap:12px}
+#root main .alert-line{padding:9px 12px;font-size:.91rem;line-height:1.35}
+#root main .waveform-card{padding:14px}
+#root main .waveform-card .card-head{flex-direction:row;align-items:center;justify-content:space-between;margin-bottom:10px;gap:8px}
+#root main .waveform-card .section-title p{font-size:.87rem;margin:2px 0;color:var(--muted)}
+#root main .waveform-card .plot-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+#root main .plot-toolbar :is(select,button.button){width:auto;min-height:42px;font-size:.9rem;padding:7px 10px}
+#root main #plot-options{border-top:1px solid var(--line);padding:10px 0}
+#root main .lead-picker{display:none}
+#root main .reading{padding:16px}
+#root main .priority-notes{padding:0}
+#root main .reading-columns{gap:16px;margin-top:10px;padding-top:12px}
+#root main .reading-columns h3{color:var(--accent);margin:0 0 5px}
+#root main .reading-columns article{font-size:.94rem;line-height:1.48}
+#root main .reading-columns button{min-width:42px;min-height:38px}
+/* Cases, uploads and references */
+#root main .study-library{display:grid;gap:12px}
+#root main .study-tabs,#root main .capture-mode-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0;padding:0}
+#root main .study-controls{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin:0;padding:12px;border-radius:14px;border:1px solid var(--line);background:white}
+#root main .study-controls .search-box{flex:1 1 320px;min-width:0}
+#root main .study-controls :is(input[type=search],select){height:44px;width:100%}
+#root main .study-controls .quiz-toggle-container{margin:0;padding:0;min-height:44px;display:flex;align-items:center}
+#root main .study-controls .toggle-label{display:flex;align-items:center;margin:0;gap:7px}
+#root main .case-filters{margin:0;min-width:120px}
+#root main .case-filters[open]{order:3;width:100%}
+#root main .case-filters>summary{padding:10px 12px;min-height:42px}
+#root main .case-filters>div{display:flex;align-items:end;flex-wrap:wrap;gap:12px}
+#root main .case-filters .filter-group{flex:1 1 220px;min-width:0}
+#root main .academy-nav{display:flex;gap:7px;flex-wrap:wrap;align-items:center;justify-content:start;padding:0;margin:0;background:none;border:none}
+#root main .academy-nav span{font-size:.88rem;color:var(--muted)}
+#root main .academy-nav button{font-size:.87rem;padding:8px 12px}
+#root main .study-grid,#root main .source-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;margin:0}
+#root main .study-card{padding:16px;gap:10px;display:flex;flex-direction:column;background:white;min-width:0}
+#root main .study-card :is(h3,p,.study-description,.study-card-badges,.study-context-pill){margin:0}
+#root main .study-card p{font-size:.94rem;line-height:1.46}
+#root main .study-description summary{font-size:.9rem;min-height:40px;padding:8px 12px}
+#root main .study-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding:0}
+#root main .study-actions button{padding:9px 10px;font-size:.88rem}
+#root main .study-actions .button--primary{flex:1 1 auto}
+#root .case-content .clinical-library{padding:16px;background:white;border:1px solid var(--line);border-radius:15px;margin-bottom:16px}
+#root .clinical-reference-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px;padding:0;list-style:none}
+#root .clinical-reference-list li{min-width:0;padding:14px;border-radius:12px;background:var(--paper);overflow-wrap:anywhere}
+#root .clinical-reference-list li p{margin:6px 0;line-height:1.48}
+#root main[data-page=capture],#root main[data-page=intake]{max-width:1220px}
+#root main .ecg-r-header{padding:0;align-items:center;gap:10px;margin-bottom:8px}
+#root main .ecg-r-header p:empty{display:none}
+#root main .ecg-r-shell{padding:0;margin:12px auto}
+#root main .triage24,#root main .express-intake-banner,#root main .ecg-r-photo{background:white;border:1px solid var(--line);border-radius:14px;margin:0 0 10px;padding:12px;min-width:0}
+#root main .triage24 p,#root main .ecg-r-photo p{margin:4px 0 9px;font-size:.92rem;line-height:1.43}
+#root main .express-bar{display:flex;flex-wrap:wrap;gap:8px}
+#root main .express-bar button{flex:1 1 auto;min-width:0}
+#root main .capture-mode-tabs{margin-bottom:12px}
+#root main .capture-mode-tabs button{flex:1 1 auto;padding:10px;min-height:44px;line-height:1.25}
+#root main .ecg-r-photo .ecg-r-fields{margin:8px 0}
+#root main .ecg-r-photo .ecg-r-actions{margin-top:10px}
+@media(min-width:981px){
+ #root main[data-page=capture]>div:has(.triage24){display:grid!important;grid-template-columns:minmax(260px,30%) minmax(0,1fr);gap:12px 22px;align-items:start}
+ #root main[data-page=capture] .ecg-r-shell{grid-column:2;grid-row:1/span 4;width:100%;margin:0}
+ #root main[data-page=capture] :is(.triage24,.express-intake-banner){grid-column:1;margin:0}
+}
+@media(max-width:980px){
+ #root main .viewer-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #root main .study-controls .search-box{flex-basis:100%}
+ #root main .study-controls{align-items:center}
+ #root main .measurements.measurements--strip{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #root main .measurements--strip .card.measure{padding:7px 10px}
+}
+@media(max-width:820px){
+ body #root .topbar.app-bar{min-height:56px;padding:6px var(--gutter)}
+ body #root .topbar .header-nav{display:none}
+ body #root .mobile-bottom-nav{display:flex;position:fixed;inset:auto 0 0;justify-content:space-around;background:white;border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom));min-height:58px}
+ body #root .mobile-bottom-nav button{flex:1;min-height:48px}
+ body #root .site-footer{padding-bottom:calc(82px + env(safe-area-inset-bottom))}
+ body #root .landing-hero{grid-template-columns:1fr;border-radius:18px}
+ body #root .landing-hero .landing-content{grid-area:1/1;padding:28px 20px 0}
+ body #root .landing-hero .rhythm-strip{grid-area:2/1;max-height:144px;display:flex;align-items:center;overflow:hidden}
+ body #root .landing-hero h1#landing-title{font-size:clamp(1.95rem,9.4vw,3.3rem)}
+ body #root .landing-content p{margin:14px 0 18px}
+ body #root .landing-actions button{flex:1 1 205px}
+ body #root .process-steps{grid-template-columns:1fr;gap:10px}
+ body #root .process-steps li{padding:14px}
+ body #root main.content{padding-top:12px}
+ #root main .waveform-card .lead-controls{display:none}
+ #root main .lead-picker{display:block}
+ #root main .waveform-card .plot-toolbar{justify-content:start;width:auto}
+}
+@media(max-width:640px){
+ #root main[data-page=viewer] .viewer-header{align-items:start;gap:8px}
+ #root main .viewer-heading-actions{display:grid;gap:6px}
+ #root main .viewer-heading-actions button.button{font-size:.83rem;padding:6px 10px}
+ #root main .viewer-tabs button{font-size:clamp(.75rem,3.45vw,.91rem);min-width:0}
+ #root main .measurements--strip .card.measure{padding:6px}
+ #root main .measurements--strip .measure strong{font-size:.96rem}
+ #root main .measurements--strip .measure span{font-size:.78rem}
+ #root main .waveform-card{padding:10px}
+ #root main .waveform-card .section-title{display:none}
+ #root main .waveform-card .card-head{margin-bottom:8px}
+ #root main .waveform-card .card-head .plot-toolbar{display:grid;width:100%;grid-template-columns:1fr 1fr 1fr}
+ #root main .waveform-card .plot-toolbar :is(button,select){width:100%;padding:7px 4px;font-size:.87rem}
+ #root main .waveform-card[data-view=grid] .card-head .plot-toolbar{grid-template-columns:1fr 1fr}
+ #root main .academy-nav{gap:5px}
+ #root main .academy-nav button{padding:7px;font-size:.82rem}
+ #root main .study-tabs button,#root main .capture-mode-tabs button{flex:1 1 0;min-width:0;padding:7px;font-size:.86rem}
+ #root main .study-card{padding:13px}
+ #root main .study-actions button{font-size:.84rem;padding:8px}
+ #root main .express-bar button{font-size:.84rem;padding:8px}
+ #root main .ecg-r-header h1{font-size:1.18rem}
+ #root main .ecg-r-header .ecg-r-quiet{font-size:.83rem;padding:8px}
+ #root main .clinical-library-filters{display:grid;grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:no-preference){
+ .preferences[open]>div,main[data-page]>.page-heading,.study-card,.ecg-r-photo,#plot-options{animation:reading-in .22s ease-out}
+}
+
+html body,body #root{min-width:0}
+#root main .reading .technical-term-trigger,#root main .technical-term-trigger{
+ display:inline;min-width:0;min-height:0;padding:0;margin:0;border-radius:0;border:0;background:none;
+ font:inherit;line-height:inherit;color:inherit;text-align:inherit;box-shadow:none;transform:none
+}
+#root main .technical-term-trigger:is(:focus-visible,:hover,[aria-expanded=true]){background:#ffe5d9;color:#66213a}
+#root main .viewer-header-meta{font-size:.8rem;color:#35646a;font-weight:650}
+#root .preferences .release-version{color:#495872}
+#root .viewer-tabpanel .case-analysis{scroll-margin-top:12px}
+#root .viewer-tabpanel .analysis-subtabs{display:flex;align-items:stretch;flex-wrap:wrap;gap:6px;padding:6px;background:var(--paper);position:static}
+#root .analysis-subtabs button{flex:1 1 148px;min-height:42px;font-size:.9rem;line-height:1.28;padding:8px;white-space:normal}
+#root main .ecg-dropzone{min-height:0;padding:14px;border-radius:12px;border-color:#a1b5c9;background:var(--paper)}
+#root main .ecg-dropzone .ecg-r-actions{margin:0}
+#root main .ecg-dropzone .ecg-r-upload{color:white;background:var(--accent);border-color:var(--accent);min-height:46px}
+#root main .ecg-dropzone .ecg-r-muted{margin:10px 0 0;font-size:.84rem}
+#root main .express-intake-banner{padding:0;border:none;background:transparent}
+#root main .express-intake-banner .express-bar{padding:0;background:none;border:none}
+#root main .clinical-library-filters{margin-top:12px}
+#root .viewer-tabpanel :where(.analysis-tab-content,.viewer-hero-grid,.analysis-tabpanel,.viewer-differential-slot,.report-download,.review-context,.heart-card){min-width:0;overflow-wrap:anywhere}
+@media(max-width:980px){
+ #root main[data-page=capture]>div:has(.triage24):not([aria-hidden=true]){display:flex!important;flex-direction:column}
+ #root main[data-page=capture] .express-intake-banner{order:2}
+ #root main[data-page=capture] .ecg-r-shell{margin-top:4px;width:100%}
+}
+@media(max-width:820px){
+ #root .landing-hero .rhythm-strip{margin-top:12px}
+ #root main .ecg-r-header{display:flex;flex-flow:row wrap}
+ #root main .ecg-r-photo .ecg-r-fields{grid-template-columns:minmax(0,1fr)}
+ #root .mobile-bottom-nav button{min-width:0;font-size:.74rem;padding-inline:2px}
+ #root .viewer-tabpanel .analysis-subtabs button{flex:1 1 44%}
+ #root main .waveform-card .playback{min-width:0;gap:6px;flex-wrap:wrap}
+ #root main .waveform-card .playback input[type=range]{flex:1 1 60px;min-width:40px}
+}
+@media(max-width:360px){
+ body #root .topbar.app-bar{gap:5px}
+ #root .topbar.app-bar .brand{max-width:48%}
+ #root .preferences-button{padding:6px;gap:5px}
+ #root main .viewer-tabs button{font-size:.73rem;overflow-wrap:anywhere}
+ #root main .measurements--strip .measure strong{font-size:.85rem}
+ #root main .clinical-disclaimer-row{gap:4px}
+ #root main .clinical-disclaimer-toggle{font-size:.77rem;padding:4px}
+ #root main .study-controls{padding:9px;gap:6px}
+ #root main .case-filters{min-width:95px}
+}
+
+/* Keep the reference model alongside the signal and separate its settings. */
+#root main .ecg-r-photo{gap:8px}
+#root main .ecg-r-photo>p{margin:0}
+#root main .ecg-r-photo>.ecg-r-fields{margin:3px 0}
+#root main .model-room .heart3d[data-expanded=false]{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+#root main .model-room .heart3d[data-expanded=false]>.heart3d-stage{grid-column:1;grid-row:1}
+#root main .model-room .heart3d[data-expanded=false]>*{min-width:0}
+#root main .model-room .heart3d[data-expanded=false] .atlas-actions{flex-wrap:wrap}
+@media(min-width:1080px){
+ #root main .model-room .heart3d[data-expanded=false]{grid-template-columns:minmax(0,1fr) minmax(325px,34%);column-gap:18px;align-items:start}
+ #root main .model-room .heart3d[data-expanded=false]>:not(.heart3d-stage){grid-column:2}
+ #root main .model-room .heart3d[data-expanded=false]>.heart3d-stage{grid-row:1/span 12;position:sticky;top:12px}
+ #root main .model-room .heart3d[data-expanded=false] .heart3d-tabs{display:grid;grid-template-columns:1fr 1fr}
+ #root main .model-room .heart3d[data-expanded=false] .heart3d-angles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+}
+@media(max-width:640px){
+ #root main .model-room .heart-card{padding:10px}
+ #root main .model-room .heart-head{margin-bottom:8px;gap:6px}
+ #root main .model-room .heart-card .heart-ecg-sync{padding:6px;margin:4px 0}
+ #root main .model-room .heart3d[data-expanded=false]>.heart3d-stage:not(:has(.heart3d-axis)){height:clamp(318px,48dvh,440px);min-height:318px}
+ #root main .viewer-tabs{position:static}
+}
+@media(prefers-reduced-motion:reduce){#root .landing-page :is(.rhythm-light,.landing-content,.process-steps li){animation:none;opacity:1;transform:none}}

@@ -1,26 +1,26 @@
 import { useLanguage } from '../locale'
 import { Icon } from '../icons'
-import { Gradient } from './Gradient'
+
 import { Terms } from '../terms/context'
 
 const copyByLanguage = {
   es: {
     heading: 'Del ECG a la', emphasis: 'interpretación.',
-    intro: 'Una lectura guiada del electrocardiograma de 12 derivaciones, desde la captura del trazado hasta la revisión del caso.',
+    intro: 'Sube un electrocardiograma de 12 derivaciones o practica con un caso de la biblioteca.',
     start: 'Empezar con un ECG', try: 'Explorar un caso',
     process: 'Cómo funciona', detail: 'El trazado primero.',
     privacyTitle: 'Tus imágenes se procesan aquí.',
     privacyPractice: 'Puedes revisar un ECG propio que estés autorizado a utilizar, sin identificadores, o explorar los ejemplos. Herramienta experimental: confirma los resultados con un profesional. El uso asistencial requiere validación y autorización institucional.',
     privacyClinical: 'Usa esta instalación con los registros autorizados por tu institución. La revisión del ECG y el contexto clínico siguen a cargo del profesional.',
     steps: [
-      ['Responde unas preguntas', 'Sitúa el ECG en contexto. Te pediremos el motivo del estudio, el formato y si hay síntomas de alarma.'],
-      ['Carga y revisa el trazado', 'Añade las imágenes de las 12 derivaciones. Comprueba la calibración y compara la reconstrucción con las fotos.'],
-      ['Examina el resultado', 'Gira el corazón en 3D y relaciona la conducción y el eje disponible con el trazado. Revisa la impresión presuntiva y el manejo inicial.'],
+      ['Comprueba los síntomas', 'Indica si hay signos de alarma. Puedes añadir el contexto clínico cuando lo necesites.'],
+      ['Carga y revisa el trazado', 'Sube la hoja completa o fotos por derivación. Verifica la cuadrícula, la velocidad y la ganancia.'],
+      ['Examina el resultado', 'Amplía una derivación, revisa los hallazgos y explora la activación en 3D.'],
     ],
   },
   en: {
     heading: 'From ECG to', emphasis: 'interpretation.',
-    intro: 'A guided review of the 12-lead electrocardiogram, from capturing the tracing to reviewing the case.',
+    intro: 'Upload a 12-lead ECG or practice with a case from the library.',
     start: 'Start with an ECG', try: 'Explore a sample case',
     process: 'How it works', detail: 'Start with the tracing.',
     privacyTitle: 'Your images are processed here.',
@@ -39,7 +39,7 @@ export function Landing({ clinical, onStart, onExample }: { clinical: boolean; o
   const copy = copyByLanguage[language]
   return <>
     <section className="landing-hero" aria-labelledby="landing-title">
-      <Gradient/>
+
       <div className="hero-shade"/>
       <div className="rhythm-strip" aria-hidden="true">
         <svg viewBox="0 0 600 300" fill="none" strokeLinecap="round" strokeLinejoin="round">

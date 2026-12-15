@@ -177,11 +177,10 @@ export function SheetInput({ language, source, onChange, initialDocument, onDigi
 
   return <section className="ecg-r-photo">
     {!source && <>
-    <h2>{es ? 'Subir el ECG completo' : 'Upload the full ECG'}</h2>
-    <p>{es ? 'Sube una imagen, elige una página PDF o carga un ECG digital (JSON, CSV/TSV, WFDB o XML). La app procesa todo en tu dispositivo sin enviar archivos fuera.' : 'Upload an image, choose a PDF page, or load a digital ECG (JSON, CSV/TSV, WFDB, or XML). All processing runs locally on your device.'}</p>
+    <p>{es?'Imagen, PDF o archivo digital (JSON, CSV, TSV, WFDB o XML). Se procesa en este dispositivo.':'Image, PDF or digital file (JSON, CSV, TSV, WFDB or XML). Processed on this device.'}</p>
     <p className="ecg-r-muted" role="note">
       {es
-        ? 'Aviso de privacidad: oculta o recorta nombres, identificaciones y fechas antes de compartir o exportar.'
+        ? 'Oculta nombres, identificaciones y fechas antes de compartir.'
         : 'Privacy reminder: cover or crop out names, identifiers, and dates before sharing or exporting.'}
     </p>
     <div className="ecg-r-fields"><label>{es ? 'Distribución de las derivaciones' : 'Lead layout'}

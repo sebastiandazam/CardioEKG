@@ -562,9 +562,9 @@ export function ResearchCapture({
   return <section className="ecg-r-shell" aria-labelledby="ecg-r-heading">
     <header className="ecg-r-header">
       <div>
-        <p className="ecg-r-kicker">{language === 'es' ? 'Revisión de un ECG' : 'ECG review'}</p>
-        <h1 id="ecg-r-heading" tabIndex={-1} ref={heading}>{reviewing ? copy.validateCase : batch ? (language==='es'?'Revisa todos los trazados':'Review all tracings') : sheet ? (language==='es'?'Confirma el mapa del ECG':'Confirm the ECG map') : copy.photograph}</h1>
-        <p>{batch ? (language==='es'?'Los trazados correctos se conservan. Solo se solicita corregir los que fallan; después puedes revisar el caso completo.':'Successful traces are retained. Only failures need correction; then review the complete case.') : copy.captureInstructions}</p>
+
+        <h1 id="ecg-r-heading" tabIndex={-1} ref={heading}>{reviewing ? copy.validateCase : batch ? (language==='es'?'Revisa todos los trazados':'Review all tracings') : sheet ? (language==='es'?'Confirma el mapa del ECG':'Confirm the ECG map') : (es?'Analizar ECG':'Analyze ECG')}</h1>
+        <p>{batch ? (language==='es'?'Los trazados correctos se conservan. Solo se solicita corregir los que fallan; después puedes revisar el caso completo.':'Successful traces are retained. Only failures need correction; then review the complete case.') : (captureMode==='individual'?copy.captureInstructions:null)}</p>
       </div>
       <button className="ecg-r-quiet" type="button" onClick={discard}>{copy.discard}</button>
     </header>
@@ -584,7 +584,7 @@ export function ResearchCapture({
                 aria-selected={captureMode === 'sheet'}
                 onClick={() => setCaptureMode('sheet')}
               >
-                {es ? 'Hoja completa / PDF / Digital' : 'Full sheet / PDF / Digital'}
+                {es ? 'ECG completo' : 'Full ECG'}
               </button>
               <button
                 type="button"
@@ -592,7 +592,7 @@ export function ResearchCapture({
                 aria-selected={captureMode === 'individual'}
                 onClick={() => setCaptureMode('individual')}
               >
-                {es ? 'Fotos derivación por derivación' : 'Individual lead photos'}
+                {es ? 'Por derivación' : 'By lead'}
               </button>
             </div>
           )}
