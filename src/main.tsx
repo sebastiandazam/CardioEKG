@@ -9,7 +9,7 @@ import { version as appVersion } from '../package.json'
 import {PreexcitationPanel} from './ecg/PreexcitationPanel';
 import {ClinicalDisclaimer} from './ClinicalDisclaimer';
 import { PresumptivePanel } from './ecg/knowledge/PresumptivePanel';
-import { ResultCard } from './ecg/ResultCard';
+import { DiagnosisList, ReviewOverview } from './ecg/ReviewOverview';
 import { MultiLeadGrid } from './ecg/MultiLeadGrid';
 import { InteractiveCalipers } from './ecg/InteractiveCalipers';
 import {initialSession,sessionReducer,pageFromHash} from './navigation/session';
@@ -56,6 +56,7 @@ import './academy.css'
 import './reading.css'
 import './interface.css'
 import './glass.css'
+import './review.css'
 import {CrossCheck} from './ecg/CrossCheck'
 import {FormulaReview} from './ecg/FormulaReview'
 import { BrandLogo } from './BrandLogo'
@@ -210,9 +211,9 @@ function Management({ item,analysis }: { item: ViewerCase;analysis:CaseAnalysis 
 
 function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExternal, quizMode, studyMeta, localMode }: { item: ViewerCase; enableExternal:()=>void; localMode: boolean; onHome?: () => void; onDiscard?: () => void; intake: IntakeAnswers | null;snapshot?:ViewerSnapshot;onSnapshot?:(value:ViewerSnapshot)=>void; quizMode?: boolean; studyMeta?: StudyManifestEntry }) {
   const { language, copy } = useLanguage()
-  const [activeTab, setActiveTab] = useState<'summary' | 'diagnosis' | 'context' | 'model' | 'evidence' | 'report'>('summary')
+  const [activeTab, setActiveTab] = useState<'summary' | 'diagnosis' | 'context' | 'overview' | 'details' | 'evidence' | 'report'>(quizMode?'summary':'overview')
   const [quizRevealed, setQuizRevealed] = useState(false)
-  useEffect(() => { setQuizRevealed(false) }, [item.id, quizMode])
+  useEffect(() => { setQuizRevealed(false);setActiveTab(quizMode?'summary':'overview') }, [item.id, quizMode])
   const [attempt,setAttempt]=useState("")
   const isAcademy=!!studyMeta?.id.startsWith('academy-')&&item.id===studyMeta.id&&item.origin==='clinical'
   const ranking=useAcademyModel(item,isAcademy)
@@ -311,7 +312,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
   const evaluated=analysis.leads.filter(l=>l.status==='evaluated')
   const unavailable=leads.filter(l=>!evaluated.some(x=>x.lead===l))
   const critical=reading?.sections.flatMap(s=>s.statements).filter(s=>s.urgent)??[]
-  useEffect(()=>{if(activeTab!=='summary'&&activeTab!=='model')setPlaying(false)},[activeTab])
+  useEffect(()=>{if(activeTab!=='summary')setPlaying(false)},[activeTab])
   const from = Math.max(0, Math.min(Math.floor(cursor / windowLength) * windowLength, duration - windowLength))
   const teaching=teachingCycle(cursor,resolved.rateBpm,teachingPattern)
   const teachingPlayback=teachingEnabled || (syncWithEcg && playing && !markers?.length)
@@ -370,12 +371,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
     if(p)parts.push(...p.met.map(x=>x[language]),...p.supportingSpecific.map(x=>x[language]),...p.supportingShared.map(x=>x[language]),...p.context.map(x=>x[language]));
     return parts.join(' ');
   },[analysis.presumptive,language]);
-  const conclusionText = pythonState.status === 'ready'
-    ? (analysis.systematic && analysis.systematic.level !== 'insufficient' ? analysis.systematic.conclusion : analysis.impression)[language]
-    : (language === 'es'
-        ? 'El motor está calculando las medidas. La interpretación aparecerá al completar el análisis.'
-        : 'The engine is calculating measurements. Interpretation will appear when analysis completes.')
-  function jumpToTab(tab: 'summary' | 'diagnosis' | 'context' | 'model' | 'evidence' | 'report') {
+  function jumpToTab(tab: 'summary' | 'diagnosis' | 'context' | 'overview' | 'details' | 'evidence' | 'report') {
     setActiveTab(tab)
     requestAnimationFrame(() => tabsRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth', block: 'nearest' }))
   }
@@ -386,58 +382,21 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
     { key: 'qtMs', label: copy.qt, value: resolved.qtMs, unit: 'ms', icon: 'wave' },
     { key: 'axisDeg', label: copy.axis, value: resolved.axisDeg, unit: '°', icon: 'axis' },
   ]
-  return <>
-    <header className="viewer-header">
-      <div className="viewer-header-main">
-        <div className="viewer-header-meta">{studyMeta?<span>{es?"Caso docente":"Teaching case"} · {studyMeta.source.toUpperCase()}</span>:<Origin item={item}/>}</div>
-        <h1>{maskQuiz ? (es?'Autoevaluación':'Self-assessment') : (studyMeta?(es?'Caso ':'Case ')+studyMeta.recordId.split('/').pop()?.replace(/_(hr|lr)$/,''):undefined) ?? item.title?.[language]?.replace(/ · (PTB-XL|LUDB)$/i,'') ?? (es?'Revisión del ECG':'ECG review')}</h1>
-        {intake && <p className="case-context"><strong>{ui[language].caseContext}</strong> · {ui[language].indications[intake.indication]} · {ui[language].settings[intake.setting]}</p>}
-      </div>
-    </header>
+  const referencePanel = !maskQuiz && ready && (studyMeta||item.educationalReference) && <section className="card teaching-result">
 
-    {maskQuiz && <section className="card quiz-banner" role="region" aria-label={language === 'es' ? 'Modo autoevaluación' : 'Self-assessment mode'}>
-      <div>
-        <textarea aria-label={language==="es"?"Mi lectura":"My interpretation"} placeholder={language==="es"?"Anota ritmo, eje, intervalos y tu hipótesis antes de comparar…":"Record rhythm, axis, intervals and your interpretation…"} rows={3} value={attempt} onChange={e=>setAttempt(e.target.value)}/>
-        <strong>{language === 'es' ? 'Modo Autoevaluación (Quiz) activo' : 'Quiz Mode active (diagnosis hidden)'}</strong>
-        {studyMeta && <p>{studyMeta.clinicalVignette[language]}</p>}
-      </div>
-      <button type="button" className="button button--primary" onClick={() => setQuizRevealed(true)}>{language === 'es' ? 'Ver lectura de CardioEKG' : 'Show CardioEKG reading'}</button>
+      {(!isAcademy||ranking!==undefined)&&<details className="teaching-reference"><summary>{es?'Revelar diagnóstico de referencia':'Reveal reference diagnosis'}</summary>
+      {studyMeta&&<p>{match==='same'?(es?'Coincide la categoría principal. Comprueba también los demás hallazgos.':'The primary label matches. Check additional findings.'):match==='different'?(es?'La predicción y la referencia difieren. Revisa el trazado y contrasta los criterios antes de concluir.':'Labels differ. Review the tracing and compare criteria.'):es?'Sin diagnóstico principal comparable.':'No comparable primary diagnosis.'}</p>}
+    {studyMeta && (!quizMode || quizRevealed) && <section className="card educational-reference">
+      {attempt && <p><strong>{language==="es"?"Mi lectura":"My interpretation"}</strong> · {attempt}</p>}<h2>{studyMeta.source.toUpperCase()} · {studyMeta.recordId}</h2>
+      {isAcademy&&ranking?.length?<p>{es?'Predicción docente':'Teaching prediction'} · {academyNames[ranking[0]][es?0:1]} ({ranking[0]})</p>:null}
+      <p><strong>{es?'Referencia':'Reference'} · <Terms>{studyMeta.title[language]}</Terms> {studyMeta.referenceCode}</strong></p>
+      <p><Terms>{studyMeta.summary[language]}</Terms></p>
+      {studyMeta.teachingPoints[language]?.length > 0 && <ul>{studyMeta.teachingPoints[language].map((pt, i) => <li key={i}><Terms>{pt}</Terms></li>)}</ul>}
+      <a href={studyMeta.sourceUrl} target="_blank" rel="noreferrer">{studyMeta.attribution[language]}</a>
     </section>}
-
-
-    <ClinicalDisclaimer language={language}/>
-    {!ready && <PythonStatus state={pythonState} language={language} compact/>}
-
-    <nav hidden={maskQuiz} style={maskQuiz?{display:"none"}:undefined} className="viewer-tabs" ref={tabsRef} role="tablist"
-      onKeyDown={event=>{
-        // Manual activation keeps costly panels closed until Enter or Space.
-        const tabs=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
-        const index=tabs.indexOf(event.target as HTMLButtonElement)
-        if(index<0||event.altKey||event.metaKey||event.ctrlKey)return
-        const columns=tabs.filter(t=>t.offsetTop===tabs[0].offsetTop).length
-        const step=columns===tabs.length?1:columns
-        const next:Record<string,number>={ArrowRight:index+1,ArrowLeft:index-1,ArrowDown:index+step,ArrowUp:index-step,Home:0,End:tabs.length-1}
-        if(!Object.hasOwn(next,event.key))return
-        event.preventDefault()
-        tabs[(next[event.key]+tabs.length)%tabs.length].focus()
-      }} aria-label={language === 'es' ? 'Secciones del visor ECG' : 'ECG viewer sections'}>
-      {([
-        ['summary','wave','Trazado','ECG'],
-        ['diagnosis','target','Lectura','Reading'],
-        ['context','history','Historia','History'],
-        ['model','layers','Corazón 3D','3D Heart'],
-        ['evidence','external','OpenEvidence','OpenEvidence'],
-        ['report','report','Informe','Report'],
-      ] as const).map(([key,icon,spanish,english])=>(
-        <button key={key} type="button" role="tab" id={'tab-'+key}
-          aria-controls={activeTab===key?'panel-'+key:undefined}
-          aria-selected={activeTab===key} tabIndex={activeTab===key?0:-1}
-          onClick={()=>setActiveTab(key)}>
-          <Icon name={icon}/><span>{es?spanish:english}</span>
-        </button>
-      ))}
-    </nav>
-    {!maskQuiz && ['summary','diagnosis'].includes(activeTab) && <section className="measurements-strip-wrap" aria-label={copy.measurements}>
+    {item.educationalReference && !maskQuiz && <section className="card educational-reference"><h2>{language === 'es' ? 'Referencia docente de Wave-Maven' : 'Wave-Maven teaching reference'} · {item.educationalReference.caseId}</h2><p><strong><Terms>{item.educationalReference.diagnosis[language]}</Terms></strong></p><p>{language === 'es' ? 'Diagnóstico publicado por la fuente. Se muestra separado de las medidas y de la impresión calculadas por CardioEKG.' : 'Diagnosis published by the source. Displayed separately from CardioEKG measurements and computed impression.'}</p><a href={item.educationalReference.sourceUrl} target="_blank" rel="noreferrer">{item.educationalReference.attribution}</a></section>}
+    </details>}</section>
+  const metricStrip = !maskQuiz && (['summary','details'].includes(activeTab)||(ready&&activeTab==='overview')) && <section className="measurements-strip-wrap" aria-label={copy.measurements}>
       <div className="measurements measurements--strip" title={es?"≈ Estimación · QTcF corregido por Fridericia":"≈ Estimate · QTcF corrected by Fridericia"}>
         {measurements.map(metric => {
           const detail = analysis.measurements.find(m => m.key === metric.key)!
@@ -462,15 +421,105 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
         </div>
       )}
       {ready && <PythonStatus state={pythonState} language={language} compact/>}
+    </section>
+  const triage=analysis.screening?.triage
+  const highPriority=triage&&['urgent','emergent'].includes(triage.level)
+  const alerts=[...new Set([
+    ...(triage?.redFlags.length?triage.redFlags:highPriority?[triage.rationale]:[]).map(r=>r[language]),
+    ...critical.map(s=>s.text[language])
+  ])]
+  const readingHeader = ready&&!maskQuiz&&<>
+    {isAcademy&&<AcademyReading ranking={ranking} es={es} rule={analysis.presumptive?.primary?.status==='met'&&analysis.presumptive.resolution!=='insufficient-to-differentiate'?analysis.presumptive.primary.id:undefined}/>}
+    <DiagnosisList analysis={analysis} language={language} go={jumpToTab} full={activeTab==='diagnosis'}/>
+  </>
+  return <>
+    <header className="viewer-header">
+      <div className="viewer-header-main">
+        <div className="viewer-header-meta">{studyMeta?<span>{es?"Caso docente":"Teaching case"} · {studyMeta.source.toUpperCase()}</span>:<Origin item={item}/>}</div>
+        <h1>{maskQuiz ? (es?'Autoevaluación':'Self-assessment') : (studyMeta?(es?'Caso ':'Case ')+studyMeta.recordId.split('/').pop()?.replace(/_(hr|lr)$/,''):undefined) ?? item.title?.[language]?.replace(/ · (PTB-XL|LUDB)$/i,'') ?? (es?'Revisión del ECG':'ECG review')}</h1>
+        {intake && <p className="case-context"><strong>{ui[language].caseContext}</strong> · {ui[language].indications[intake.indication]} · {ui[language].settings[intake.setting]}</p>}
+      </div>
+    </header>
+
+    {maskQuiz && <section className="card quiz-banner" role="region" aria-label={language === 'es' ? 'Modo autoevaluación' : 'Self-assessment mode'}>
+      <div>
+        <textarea aria-label={language==="es"?"Mi lectura":"My interpretation"} placeholder={language==="es"?"Anota ritmo, eje, intervalos y tu hipótesis antes de comparar…":"Record rhythm, axis, intervals and your interpretation…"} rows={3} value={attempt} onChange={e=>setAttempt(e.target.value)}/>
+        <strong>{language === 'es' ? 'Modo Autoevaluación (Quiz) activo' : 'Quiz Mode active (diagnosis hidden)'}</strong>
+        {studyMeta && <p>{studyMeta.clinicalVignette[language]}</p>}
+      </div>
+      <button type="button" className="button button--primary" onClick={() => {setQuizRevealed(true);jumpToTab('overview')}}>{language === 'es' ? 'Ver lectura de CardioEKG' : 'Show CardioEKG reading'}</button>
     </section>}
 
 
+    <ClinicalDisclaimer language={language}/>
+    {!ready && <PythonStatus state={pythonState} language={language} compact/>}
 
+    <nav hidden={maskQuiz} style={maskQuiz?{display:"none"}:undefined} className="viewer-tabs" ref={tabsRef} role="tablist"
+      onKeyDown={event=>{
+        // Manual activation keeps costly panels closed until Enter or Space.
+        const tabs=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+        const index=tabs.indexOf(event.target as HTMLButtonElement)
+        if(index<0||event.altKey||event.metaKey||event.ctrlKey)return
+        const columns=tabs.filter(t=>t.offsetTop===tabs[0].offsetTop).length
+        const step=columns===tabs.length?1:columns
+        const next:Record<string,number>={ArrowRight:index+1,ArrowLeft:index-1,ArrowDown:columns===4?(index<4?Math.min(index+4,6):index-4):index+step,ArrowUp:columns===4?(index>=4?index-4:Math.min(index+4,6)):index-step,Home:0,End:tabs.length-1}
+        if(!Object.hasOwn(next,event.key))return
+        event.preventDefault()
+        tabs[(next[event.key]+tabs.length)%tabs.length].focus()
+      }} aria-label={language === 'es' ? 'Secciones del visor ECG' : 'ECG viewer sections'}>
+      {([
+        ['overview','grid','Resumen','Overview'],
+        ['diagnosis','target','Lectura','Reading'],
+        ['details','book','Detalles','Details'],
+        ['summary','wave','ECG y 3D','ECG & 3D'],
+        ['context','history','Historia','History'],
+        ['evidence','external','OpenEvidence','OpenEvidence'],
+        ['report','report','Informe','Report'],
+      ] as const).map(([key,icon,spanish,english])=>(
+        <button key={key} type="button" role="tab" id={'tab-'+key}
+          aria-controls={activeTab===key?'panel-'+key:undefined}
+          aria-selected={activeTab===key} tabIndex={activeTab===key?0:-1}
+          onClick={()=>setActiveTab(key)}>
+          <Icon name={icon}/><span>{es?spanish:english}</span>
+        </button>
+      ))}
+    </nav>
+    {!maskQuiz&&ready&&alerts.length>0&&<div className="review-danger" role="alert">
+      <strong>{highPriority?triage.label[language]:(es?'Hallazgos prioritarios':'Priority findings')}</strong>
+      {alerts.map(text=><p key={text}><Terms>{text}</Terms></p>)}
+    </div>}
+    {!maskQuiz&&activeTab==='overview'&&<div className="viewer-tabpanel overview-panel" role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" tabIndex={0}>
+      {readingHeader}{metricStrip}
+      <ReviewOverview pending={!ready} analysis={analysis} context={context} trace={trace} label={longSelected?(es?'II larga':'II long'):lead} language={language} go={jumpToTab}/>
+      {referencePanel}
+    </div>}
+    {!maskQuiz&&activeTab==='diagnosis'&&<div className="viewer-tabpanel overview-panel" role="tabpanel" id="panel-diagnosis" aria-labelledby="tab-diagnosis" tabIndex={0}>
+      {readingHeader}
+              {!maskQuiz && ready && <section className="reading" aria-label={es?'Lectura orientativa':'Preliminary reading'}>
+          <header><strong>{es?'Lectura orientativa':'Preliminary reading'}</strong>
+            <span>{evaluated.length}/12 {es?'derivaciones evaluadas':'leads evaluated'}</span>
+            <button type="button" onClick={()=>jumpToTab('details')}>{es?'Ver criterios':'Review criteria'} →</button>
+          </header>
+
+          {unavailable.length>0 && <p>{es?'Sin evaluar':'Not assessed'} · {unavailable.join(', ')}</p>}
+          {reading ? <div className="reading-columns">{reading.sections.filter(s=>['rhythm','qrs','st-t'].includes(s.id)).map(section=>{
+            const statements=section.statements.filter(s=>!s.urgent).sort((a,b)=>Number(['normal','context'].includes(a.status))-Number(['normal','context'].includes(b.status)))
+            if(!statements.length)return null
+            const line=(s:typeof statements[number])=><div><Terms>{s.text[language]}</Terms>{s.leads?.map(l=>item.traces[l]&&<button key={l} type="button" onClick={()=>{changeLead(l);setLongSelected(false);setViewMode('single');jumpToTab('summary')}}>{l}</button>)}</div>
+            return <article key={section.id}><h3>{section.title[language]}</h3>{line(statements[0])}
+              {statements.length>1&&<details><summary>{es?'Ver más':'More'} ({statements.length-1})</summary>{statements.slice(1).map((s,i)=><Fragment key={i}>{line(s)}</Fragment>)}</details>}
+            </article>
+          })}</div>:<p><Terms>{analysis.impression[language]}</Terms></p>}
+          {!!(analysis.warnings.length+analysis.limitations.length)&&<details><summary>{es?'Advertencias y límites del registro':'Warnings and limitations'}</summary>{[...analysis.warnings,...analysis.limitations].map((x,i)=><p key={i}><Terms>{x[language]}</Terms></p>)}</details>}
+        </section>}
+      {referencePanel}
+      {ready&&<Management item={item} analysis={analysis}/>}
+    </div>}
+    {activeTab!=='overview'&&metricStrip}
     {activeTab === 'summary' && (
       <div className="viewer-tabpanel" role="tabpanel" id="panel-summary" aria-labelledby="tab-summary" tabIndex={0}>
-        {!maskQuiz && critical.length>0 && <div className="reading priority-notes" role="alert">
-          {critical.map((s,i)=><p className="alert-line" key={i}><Terms>{s.text[language]}</Terms></p>)}
-        </div>}
+        {!maskQuiz&&<div className="trace-jumps"><strong>{es?'Trazado y corazón 3D':'ECG and 3D heart'}</strong>
+          <button type="button" className="button" onClick={()=>{const section=document.getElementById('linked-heart');section?.focus({preventScroll:true});section?.scrollIntoView({block:'start'})}}><Icon name="layers"/>{es?'Ir al corazón 3D':'Go to 3D heart'} ↓</button></div>}
         <section className="card waveform-card" aria-label={copy.waveform} data-view={viewMode}>
           <div className="card-head">
             <div className="section-title">
@@ -535,112 +584,9 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
             </>
           )}
         </section>
-
-        {!maskQuiz&&ready&&isAcademy&&<AcademyReading ranking={ranking} es={es} rule={analysis.presumptive?.primary?.id}/>}
-        {!maskQuiz && ready && <section className="reading" aria-label={es?'Lectura orientativa':'Preliminary reading'}>
-          <header><strong>{es?'Lectura orientativa':'Preliminary reading'}</strong>
-            <span>{evaluated.length}/12 {es?'derivaciones evaluadas':'leads evaluated'}</span>
-            <button type="button" onClick={()=>jumpToTab('diagnosis')}>{es?'Ver criterios':'Review criteria'} →</button>
-          </header>
-
-          {unavailable.length>0 && <p>{es?'Sin evaluar':'Not assessed'} · {unavailable.join(', ')}</p>}
-          {reading ? <div className="reading-columns">{reading.sections.filter(s=>['rhythm','qrs','st-t'].includes(s.id)).map(section=>{
-            const statements=section.statements.filter(s=>!s.urgent).sort((a,b)=>Number(['normal','context'].includes(a.status))-Number(['normal','context'].includes(b.status)))
-            if(!statements.length)return null
-            const line=(s:typeof statements[number])=><div><Terms>{s.text[language]}</Terms>{s.leads?.map(l=>item.traces[l]&&<button key={l} type="button" onClick={()=>{changeLead(l);setLongSelected(false);setViewMode('single');document.querySelector('.waveform-card')?.scrollIntoView({block:'start'})}}>{l}</button>)}</div>
-            return <article key={section.id}><h3>{section.title[language]}</h3>{line(statements[0])}
-              {statements.length>1&&<details><summary>{es?'Ver más':'More'} ({statements.length-1})</summary>{statements.slice(1).map((s,i)=><Fragment key={i}>{line(s)}</Fragment>)}</details>}
-            </article>
-          })}</div>:<p><Terms>{analysis.impression[language]}</Terms></p>}
-          {!!(analysis.warnings.length+analysis.limitations.length)&&<details><summary>{es?'Advertencias y límites del registro':'Warnings and limitations'}</summary>{[...analysis.warnings,...analysis.limitations].map((x,i)=><p key={i}><Terms>{x[language]}</Terms></p>)}</details>}
-        </section>}
-    {!maskQuiz && ready && (studyMeta||item.educationalReference) && <section className="card teaching-result">
-      <h2>{isAcademy?(es?'Lectura por criterios':'Rule-based reading'):(es?'Lectura de CardioEKG':'CardioEKG reading')}</h2>
-      <p><Terms>{analysis.presumptive?.summary[language]??conclusionText}</Terms></p>
-      {(!isAcademy||ranking!==undefined)&&<details className="teaching-reference"><summary>{es?'Revelar diagnóstico de referencia':'Reveal reference diagnosis'}</summary>
-      {studyMeta&&<p>{match==='same'?(es?'Coincide la categoría principal. Comprueba también los demás hallazgos.':'The primary label matches. Check additional findings.'):match==='different'?(es?'La predicción y la referencia difieren. Revisa el trazado y contrasta los criterios antes de concluir.':'Labels differ. Review the tracing and compare criteria.'):es?'Sin diagnóstico principal comparable.':'No comparable primary diagnosis.'}</p>}
-    {studyMeta && (!quizMode || quizRevealed) && <section className="card educational-reference">
-      {attempt && <p><strong>{language==="es"?"Mi lectura":"My interpretation"}</strong> · {attempt}</p>}<h2>{studyMeta.source.toUpperCase()} · {studyMeta.recordId}</h2>
-      {isAcademy&&ranking?.length?<p>{es?'Predicción docente':'Teaching prediction'} · {academyNames[ranking[0]][es?0:1]} ({ranking[0]})</p>:null}
-      <p><strong>{es?'Referencia':'Reference'} · <Terms>{studyMeta.title[language]}</Terms> {studyMeta.referenceCode}</strong></p>
-      <p><Terms>{studyMeta.summary[language]}</Terms></p>
-      {studyMeta.teachingPoints[language]?.length > 0 && <ul>{studyMeta.teachingPoints[language].map((pt, i) => <li key={i}><Terms>{pt}</Terms></li>)}</ul>}
-      <a href={studyMeta.sourceUrl} target="_blank" rel="noreferrer">{studyMeta.attribution[language]}</a>
-    </section>}
-    {item.educationalReference && !maskQuiz && <section className="card educational-reference"><h2>{language === 'es' ? 'Referencia docente de Wave-Maven' : 'Wave-Maven teaching reference'} · {item.educationalReference.caseId}</h2><p><strong><Terms>{item.educationalReference.diagnosis[language]}</Terms></strong></p><p>{language === 'es' ? 'Diagnóstico publicado por la fuente. Se muestra separado de las medidas y de la impresión calculadas por CardioEKG.' : 'Diagnosis published by the source. Displayed separately from CardioEKG measurements and computed impression.'}</p><a href={item.educationalReference.sourceUrl} target="_blank" rel="noreferrer">{item.educationalReference.attribution}</a></section>}
-    </details>}</section>}
-        {!maskQuiz && <details className="reading-extra"><summary>{es?'Fórmulas y comprobación de medidas':'Formulas and measurement checks'}</summary>
-        {!maskQuiz && pythonState.result && <aside className="card math24">
-          <CrossCheck item={item} data={resolved} es={language==='es'}/>
-          <strong>{language==='es'?'Qué comprobar en el trazado':'Check on the tracing'}</strong>
-          <p>{language==='es'?'Referencia de ritmo':'Rhythm reference'} · {pythonState.result.quality.referenceLead} · {language==='es'?'P evaluable para PR en':'P evaluable for PR in'} {pythonState.result.quality.pDetectedLeads} {language==='es'?'derivaciones':'leads'}</p>
-          {pythonState.result.quality.irregular&&<p><Terms>{language==='es'?'Comprueba los RR y las ondas P. La irregularidad también puede deberse a extrasístoles, ruido o detecciones dobles.':'Verify RR and P waves. Ectopy, noise or double detections can also explain irregularity.'}</Terms></p>}
-        </aside>}
-        {!maskQuiz && pythonState.result && <FormulaReview data={resolved} regular={pythonState.result.quality.irregular===false && pythonState.result.derived.qtcFridericiaMs!=null} es={language==='es'}/>}
-        </details>}
-        {!maskQuiz && <GlossarySearch/>}
-        {!maskQuiz && ready && !localMode && <LiveReferences es={es} localMode={localMode} enableExternal={enableExternal}/>}
-      </div>
-    )}
-
-    {activeTab === 'diagnosis' && (
-      <div className="viewer-tabpanel" role="tabpanel" id="panel-diagnosis" aria-labelledby="tab-diagnosis" tabIndex={0}>
-        {pythonState.status !== 'ready' ? (
-          <p className="card tab-pending" role="status">{language === 'es' ? 'El motor está calculando las medidas. El análisis diferencial y las escalas aparecerán al completarse.' : 'The engine is calculating measurements. Differential analysis and scales will appear when complete.'}</p>
-        ) : (
-          <div className="viewer-diagnosis-stack">
-          {isAcademy&&<AcademyReading ranking={ranking} es={es} rule={analysis.presumptive?.primary?.id}/>}
-          <details className="signal-review"><summary>{es?'Cómo verificar la lectura':'How to check this reading'} · {evaluated.length}/12</summary>
-          <p>{es?'La confianza clínica no está calibrada. Verifica las derivaciones indicadas y corrige los límites con el compás si no coinciden con el original.':'Clinical confidence is uncalibrated. Check the indicated leads and adjust boundaries with calipers against the original.'}</p>
-          <p>{consistency?(es?'FC en '+consistency.count+' derivaciones simultáneas. Diferencia máxima de ':'HR across '+consistency.count+' simultaneous leads. Maximum difference of ')+consistency.spread.toFixed(1)+(es?' lpm. ':' bpm. ')+(consistency.consistent?(es?'Frecuencia reproducible.':'Rate is repeatable.'):(es?'Revisa la detección de cada QRS.':'Check QRS detection.')):(es?'No hay suficientes complejos simultáneos comparables para comprobar la frecuencia entre derivaciones.':'Insufficient comparable simultaneous complexes for rate verification.')}</p>
-          <button type="button" className="button button--subtle" onClick={()=>{setViewMode('single');setToolsOpen(true);setShowBounds(true);setCalipersEnabled(true);setPlaying(false);setActiveTab('summary');requestAnimationFrame(()=>document.querySelector('.waveform-card')?.scrollIntoView({block:'start'}))}}>{es?'Revisar límites con el compás':'Check boundaries with calipers'}</button>
-          {analysis.measurements.filter(m=>m.value===null).map(m=><p key={m.key}>{measurements.find(v=>v.key===m.key)?.label} · {m.reason[language]}</p>)}
-          </details>
-        {!maskQuiz && <div className="viewer-hero-grid">
-          <ResultCard
-            result={analysis.presumptive}
-            conclusion={conclusionText}
-            confidence={analysis.confidence} rateCheck={consistency}
-            isPartial={analysis.systematic?.level === 'partial'}
-            ready={pythonState.status === 'ready'}
-            language={language}
-            onOpenDiagnosis={() => document.querySelector('.case-analysis')?.scrollIntoView({block:'start'})}
-            onOpenContext={() => jumpToTab('context')}
-          />
-          {pythonState.status === 'ready' && <Management item={item} analysis={analysis}/>}
-        </div>}
-            <AnalysisPanel
-              analysis={analysis}
-              language={language}
-              showConclusion={false}
-              differentialSlot={
-                (analysis.preexcitation?.status === 'supported' || analysis.presumptive) ? (
-                  <div className="viewer-differential-slot">
-                    {analysis.preexcitation?.status === 'supported' && (
-                      <PreexcitationPanel review={analysis.preexcitation} prMs={resolved.prMs} language={language}/>
-                    )}
-                    {analysis.presumptive && (
-                      <PresumptivePanel result={analysis.presumptive} language={language}/>
-                    )}
-                  </div>
-                ) : undefined
-              }
-            />
-            <LiveReferences key={item.id} es={es} localMode={localMode} enableExternal={enableExternal}/>
-            <GlossarySearch/>
-          </div>
-        )}
-      </div>
-    )}
-
-    {activeTab === 'context' && (
-      <div className="viewer-tabpanel" role="tabpanel" id="panel-context" aria-labelledby="tab-context" tabIndex={0}>
-
-          <div id="viewer-clinical-context" className="review-context">
-            <ClinicalContextForm value={context} onChange={setContext} language={language}/>
-          </div>
-      </div>)}
-    {activeTab==='model' && (<div className="viewer-tabpanel model-room" role="tabpanel" id="panel-model" aria-labelledby="tab-model" tabIndex={0}>
+        {!maskQuiz&&<section className="model-room" id="linked-heart" tabIndex={-1}>
+          <div className="trace-jumps"><strong>{es?'Corazón 3D':'3D heart'} · {longSelected?'II':lead}</strong>
+            <button type="button" className="button" onClick={()=>tabsRef.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus()}>{es?'Volver al ECG':'Back to ECG'} ↑</button></div>
         <div className="model-column">
           <AtlasChoice es={es} localMode={localMode} enableExternal={enableExternal}><section className="card heart-card" aria-label={copy.conductionModel}>
             <div className="heart-head">
@@ -702,9 +648,64 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
             <p className="heart-caption">{activePhase ? copy.phaseNames[activePhase] : item.pattern === 'af' ? copy.disorganized : copy.betweenPhases}{!markers && ` · ${copy.referenceDiagram}`}{playing && !item.synchronized && annotated && ` · ${copy.annotatedQrs}`}</p>
           </section></AtlasChoice>
         </div>
+        </section>}
+      </div>
+    )}
+    {activeTab === 'details' && (
+      <div className="viewer-tabpanel" role="tabpanel" id="panel-details" aria-labelledby="tab-details" tabIndex={0}>
+        {pythonState.status !== 'ready' ? (
+          <p className="card tab-pending" role="status">{language === 'es' ? 'El motor está calculando las medidas. El análisis diferencial y las escalas aparecerán al completarse.' : 'The engine is calculating measurements. Differential analysis and scales will appear when complete.'}</p>
+        ) : (
+          <div className="viewer-diagnosis-stack">
+          <details className="signal-review"><summary>{es?'Cómo verificar la lectura':'How to check this reading'} · {evaluated.length}/12</summary>
+          <p>{es?'La confianza clínica no está calibrada. Verifica las derivaciones indicadas y corrige los límites con el compás si no coinciden con el original.':'Clinical confidence is uncalibrated. Check the indicated leads and adjust boundaries with calipers against the original.'}</p>
+          <p>{consistency?(es?'FC en '+consistency.count+' derivaciones simultáneas. Diferencia máxima de ':'HR across '+consistency.count+' simultaneous leads. Maximum difference of ')+consistency.spread.toFixed(1)+(es?' lpm. ':' bpm. ')+(consistency.consistent?(es?'Frecuencia reproducible.':'Rate is repeatable.'):(es?'Revisa la detección de cada QRS.':'Check QRS detection.')):(es?'No hay suficientes complejos simultáneos comparables para comprobar la frecuencia entre derivaciones.':'Insufficient comparable simultaneous complexes for rate verification.')}</p>
+          <button type="button" className="button button--subtle" onClick={()=>{setViewMode('single');setToolsOpen(true);setShowBounds(true);setCalipersEnabled(true);setPlaying(false);setActiveTab('summary');requestAnimationFrame(()=>document.querySelector('.waveform-card')?.scrollIntoView({block:'start'}))}}>{es?'Revisar límites con el compás':'Check boundaries with calipers'}</button>
+          {analysis.measurements.filter(m=>m.value===null).map(m=><p key={m.key}>{measurements.find(v=>v.key===m.key)?.label} · {m.reason[language]}</p>)}
+          </details>
+        {!maskQuiz && <details className="reading-extra"><summary>{es?'Fórmulas y comprobación de medidas':'Formulas and measurement checks'}</summary>
+        {!maskQuiz && pythonState.result && <aside className="card math24">
+          <CrossCheck item={item} data={resolved} es={language==='es'}/>
+          <strong>{language==='es'?'Qué comprobar en el trazado':'Check on the tracing'}</strong>
+          <p>{language==='es'?'Referencia de ritmo':'Rhythm reference'} · {pythonState.result.quality.referenceLead} · {language==='es'?'P evaluable para PR en':'P evaluable for PR in'} {pythonState.result.quality.pDetectedLeads} {language==='es'?'derivaciones':'leads'}</p>
+          {pythonState.result.quality.irregular&&<p><Terms>{language==='es'?'Comprueba los RR y las ondas P. La irregularidad también puede deberse a extrasístoles, ruido o detecciones dobles.':'Verify RR and P waves. Ectopy, noise or double detections can also explain irregularity.'}</Terms></p>}
+        </aside>}
+        {!maskQuiz && pythonState.result && <FormulaReview data={resolved} regular={pythonState.result.quality.irregular===false && pythonState.result.derived.qtcFridericiaMs!=null} es={language==='es'}/>}
+        </details>}
+            <AnalysisPanel
+              analysis={analysis}
+              language={language}
+              showConclusion={false}
+              differentialSlot={
+                (analysis.preexcitation?.status === 'supported' || analysis.presumptive) ? (
+                  <div className="viewer-differential-slot">
+                    {analysis.preexcitation?.status === 'supported' && (
+                      <PreexcitationPanel review={analysis.preexcitation} prMs={resolved.prMs} language={language}/>
+                    )}
+                    {analysis.presumptive && (
+                      <PresumptivePanel result={analysis.presumptive} language={language}/>
+                    )}
+                  </div>
+                ) : undefined
+              }
+            />
+            <GlossarySearch/>
+          </div>
+        )}
       </div>
     )}
 
+    {!maskQuiz&&ready&&<div hidden={activeTab!=='details'}>
+      <LiveReferences key={item.id} es={es} localMode={localMode} enableExternal={enableExternal}/>
+    </div>}
+
+    {activeTab === 'context' && (
+      <div className="viewer-tabpanel" role="tabpanel" id="panel-context" aria-labelledby="tab-context" tabIndex={0}>
+
+          <div id="viewer-clinical-context" className="review-context">
+            <ClinicalContextForm value={context} onChange={setContext} language={language}/>
+          </div>
+      </div>)}
     {activeTab === 'evidence' && pythonState.status !== 'ready' && (
       <div className="viewer-tabpanel" role="tabpanel" id="panel-evidence" aria-labelledby="tab-evidence" tabIndex={0}>
         <p className="card tab-pending" role="status">{language === 'es' ? 'El motor está calculando las medidas. Al terminar podrás revisar el resumen clínico.' : 'The engine is calculating measurements. You will be able to review the clinical summary once finished.'}</p>
