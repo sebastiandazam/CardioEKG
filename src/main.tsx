@@ -377,7 +377,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
         : 'The engine is calculating measurements. Interpretation will appear when analysis completes.')
   function jumpToTab(tab: 'summary' | 'diagnosis' | 'context' | 'model' | 'evidence' | 'report') {
     setActiveTab(tab)
-    requestAnimationFrame(() => tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
+    requestAnimationFrame(() => tabsRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth', block: 'nearest' }))
   }
   const measurements: { key: keyof ViewerCase['measurements']; label: string; value: number | null; unit: string; icon: IconName }[] = [
     { key: 'rateBpm', label: copy.rate, value: resolved.rateBpm, unit: copy.beatsPerMinute, icon: 'heart' },
@@ -408,26 +408,34 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
     <ClinicalDisclaimer language={language}/>
     {!ready && <PythonStatus state={pythonState} language={language} compact/>}
 
-    <nav hidden={maskQuiz} style={maskQuiz?{display:"none"}:undefined} className="viewer-tabs" ref={tabsRef} role="tablist" aria-label={language === 'es' ? 'Secciones del visor ECG' : 'ECG viewer sections'}>
-      <button type="button" role="tab" aria-selected={activeTab === 'summary'} onClick={() => setActiveTab('summary')}><Icon name="wave"/>
-        <span>{language === 'es' ? 'Trazado' : 'ECG'}</span>
-      </button>
-      <button type="button" role="tab" aria-selected={activeTab === 'diagnosis'} onClick={() => setActiveTab('diagnosis')}><Icon name="target"/>
-        <span>{language === 'es' ? 'Lectura' : 'Reading'}</span>
-
-      </button>
-      <button type="button" role="tab" aria-selected={activeTab === 'context'} onClick={() => setActiveTab('context')}><Icon name="history"/>
-        <span>{language === 'es' ? 'Historia' : 'History'}</span>
-
-      </button>
-      <button type="button" role="tab" aria-selected={activeTab==='model'} onClick={()=>setActiveTab('model')}><Icon name="layers"/>{es?'Corazón 3D':'3D Heart'}</button>
-      <button type="button" role="tab" aria-selected={activeTab === 'evidence'} onClick={() => setActiveTab('evidence')}><Icon name="external"/>
-        <span>OpenEvidence</span>
-
-      </button>
-      <button type="button" role="tab" aria-selected={activeTab === 'report'} onClick={() => setActiveTab('report')}><Icon name="report"/>
-        <span>{language === 'es' ? 'Informe' : 'Report'}</span>
-      </button>
+    <nav hidden={maskQuiz} style={maskQuiz?{display:"none"}:undefined} className="viewer-tabs" ref={tabsRef} role="tablist"
+      onKeyDown={event=>{
+        // Manual activation keeps costly panels closed until Enter or Space.
+        const tabs=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+        const index=tabs.indexOf(event.target as HTMLButtonElement)
+        if(index<0||event.altKey||event.metaKey||event.ctrlKey)return
+        const columns=tabs.filter(t=>t.offsetTop===tabs[0].offsetTop).length
+        const step=columns===tabs.length?1:columns
+        const next:Record<string,number>={ArrowRight:index+1,ArrowLeft:index-1,ArrowDown:index+step,ArrowUp:index-step,Home:0,End:tabs.length-1}
+        if(!Object.hasOwn(next,event.key))return
+        event.preventDefault()
+        tabs[(next[event.key]+tabs.length)%tabs.length].focus()
+      }} aria-label={language === 'es' ? 'Secciones del visor ECG' : 'ECG viewer sections'}>
+      {([
+        ['summary','wave','Trazado','ECG'],
+        ['diagnosis','target','Lectura','Reading'],
+        ['context','history','Historia','History'],
+        ['model','layers','Corazón 3D','3D Heart'],
+        ['evidence','external','OpenEvidence','OpenEvidence'],
+        ['report','report','Informe','Report'],
+      ] as const).map(([key,icon,spanish,english])=>(
+        <button key={key} type="button" role="tab" id={'tab-'+key}
+          aria-controls={activeTab===key?'panel-'+key:undefined}
+          aria-selected={activeTab===key} tabIndex={activeTab===key?0:-1}
+          onClick={()=>setActiveTab(key)}>
+          <Icon name={icon}/><span>{es?spanish:english}</span>
+        </button>
+      ))}
     </nav>
     {!maskQuiz && ['summary','diagnosis'].includes(activeTab) && <section className="measurements-strip-wrap" aria-label={copy.measurements}>
       <div className="measurements measurements--strip" title={es?"≈ Estimación · QTcF corregido por Fridericia":"≈ Estimate · QTcF corrected by Fridericia"}>
@@ -459,7 +467,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
 
 
     {activeTab === 'summary' && (
-      <div className="viewer-tabpanel" role="tabpanel">
+      <div className="viewer-tabpanel" role="tabpanel" id="panel-summary" aria-labelledby="tab-summary" tabIndex={0}>
         {!maskQuiz && critical.length>0 && <div className="reading priority-notes" role="alert">
           {critical.map((s,i)=><p className="alert-line" key={i}><Terms>{s.text[language]}</Terms></p>)}
         </div>}
@@ -576,7 +584,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
     )}
 
     {activeTab === 'diagnosis' && (
-      <div className="viewer-tabpanel" role="tabpanel">
+      <div className="viewer-tabpanel" role="tabpanel" id="panel-diagnosis" aria-labelledby="tab-diagnosis" tabIndex={0}>
         {pythonState.status !== 'ready' ? (
           <p className="card tab-pending" role="status">{language === 'es' ? 'El motor está calculando las medidas. El análisis diferencial y las escalas aparecerán al completarse.' : 'The engine is calculating measurements. Differential analysis and scales will appear when complete.'}</p>
         ) : (
@@ -626,13 +634,13 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
     )}
 
     {activeTab === 'context' && (
-      <div className="viewer-tabpanel" role="tabpanel">
+      <div className="viewer-tabpanel" role="tabpanel" id="panel-context" aria-labelledby="tab-context" tabIndex={0}>
 
           <div id="viewer-clinical-context" className="review-context">
             <ClinicalContextForm value={context} onChange={setContext} language={language}/>
           </div>
       </div>)}
-    {activeTab==='model' && (<div className="viewer-tabpanel model-room" role="tabpanel">
+    {activeTab==='model' && (<div className="viewer-tabpanel model-room" role="tabpanel" id="panel-model" aria-labelledby="tab-model" tabIndex={0}>
         <div className="model-column">
           <AtlasChoice es={es} localMode={localMode} enableExternal={enableExternal}><section className="card heart-card" aria-label={copy.conductionModel}>
             <div className="heart-head">
@@ -698,12 +706,12 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
     )}
 
     {activeTab === 'evidence' && pythonState.status !== 'ready' && (
-      <div className="viewer-tabpanel" role="tabpanel">
+      <div className="viewer-tabpanel" role="tabpanel" id="panel-evidence" aria-labelledby="tab-evidence" tabIndex={0}>
         <p className="card tab-pending" role="status">{language === 'es' ? 'El motor está calculando las medidas. Al terminar podrás revisar el resumen clínico.' : 'The engine is calculating measurements. You will be able to review the clinical summary once finished.'}</p>
       </div>
     )}
     {pythonState.status === 'ready' && (activeTab === 'evidence'||visitedEvidence) && (
-      <div className="viewer-tabpanel viewer-evidence-stack" style={{display:activeTab==='evidence'?undefined:'none'}} role="tabpanel">
+      <div className="viewer-tabpanel viewer-evidence-stack" style={{display:activeTab==='evidence'?undefined:'none'}} role="tabpanel" id="panel-evidence" aria-labelledby="tab-evidence" tabIndex={0}>
 
         <Evidence enableExternal={enableExternal} key={item.id} localMode={localMode} analysis={analysis} context={context} recordingContext={recordingContext}/>
 
@@ -711,7 +719,7 @@ function Viewer({ item, onHome, onDiscard, intake,snapshot,onSnapshot, enableExt
     )}
 
     {activeTab === 'report' && (
-      <div className="viewer-tabpanel viewer-report-stack" role="tabpanel">
+      <div className="viewer-tabpanel viewer-report-stack" role="tabpanel" id="panel-report" aria-labelledby="tab-report" tabIndex={0}>
         {onDiscard && <button type="button" className="button button--subtle button--danger-subtle" onClick={onDiscard}>{es?'Descartar ECG':'Discard ECG'}</button>}
         <section className="report-download card" aria-label={language === 'es' ? 'Informe y exportación' : 'Report & export'}>
           <h2>{language === 'es' ? 'Informe y exportación' : 'Report & export'}</h2>

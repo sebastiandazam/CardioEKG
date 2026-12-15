@@ -7,7 +7,7 @@ const copyByLanguage = {
   es: {
     heading: 'Del ECG a la', emphasis: 'interpretación.',
     intro: 'Sube un electrocardiograma de 12 derivaciones o practica con un caso de la biblioteca.',
-    start: 'Empezar con un ECG', try: 'Explorar un caso',
+    start: 'Empezar con un ECG', try: 'Explorar casos',
     process: 'Cómo funciona', detail: 'El trazado primero.',
     privacyTitle: 'Tus imágenes se procesan aquí.',
     privacyPractice: 'Puedes revisar un ECG propio que estés autorizado a utilizar, sin identificadores, o explorar los ejemplos. Herramienta experimental: confirma los resultados con un profesional. El uso asistencial requiere validación y autorización institucional.',
@@ -21,7 +21,7 @@ const copyByLanguage = {
   en: {
     heading: 'From ECG to', emphasis: 'interpretation.',
     intro: 'Upload a 12-lead ECG or practice with a case from the library.',
-    start: 'Start with an ECG', try: 'Explore a sample case',
+    start: 'Start with an ECG', try: 'Explore cases',
     process: 'How it works', detail: 'Start with the tracing.',
     privacyTitle: 'Your images are processed here.',
     privacyPractice: 'Review an ECG you are authorized to use, without identifiers, or explore the examples. Experimental tool: confirm results with a professional. Clinical use requires institutional validation and authorization.',
@@ -62,14 +62,14 @@ export function Landing({ clinical, onStart, onExample }: { clinical: boolean; o
         <h1 id="landing-title"><strong>{copy.heading}</strong><br/><em>{copy.emphasis}</em></h1>
         <p><Terms>{copy.intro}</Terms></p>
         <div className="landing-actions">
-          <button type="button" className="landing-start" onClick={onStart}>{copy.start}</button>
-          <button type="button" className="landing-try" onClick={onExample}>{copy.try}</button>
+          <button type="button" className="landing-start" onClick={onStart}><Icon name="pulse"/>{copy.start}</button>
+          <button type="button" className="landing-try" onClick={onExample}><Icon name="grid"/>{copy.try}</button>
         </div>
       </div>
     </section>
     <section className="landing-process" aria-labelledby="process-title">
       <div className="process-title"><p>{copy.process}</p><h2 id="process-title">{copy.detail}</h2></div>
-      <ol className="process-steps">{copy.steps.map(([title, explanation]) => <li key={title}><h3>{title}</h3><p><Terms>{explanation}</Terms></p></li>)}</ol>
+      <ol className="process-steps">{copy.steps.map(([title, explanation],i) => <li key={title}><div className="step-mark" aria-hidden="true"><Icon name={i===0?"shield":i===1?"wave":"target"}/><span>0{i+1}</span></div><h3>{title}</h3><p><Terms>{explanation}</Terms></p></li>)}</ol>
       <p className="landing-privacy"><Icon name="lock"/> <span><strong>{copy.privacyTitle}</strong> {clinical ? copy.privacyClinical : copy.privacyPractice}</span></p>
     </section>
   </>

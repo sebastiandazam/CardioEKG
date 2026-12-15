@@ -160,10 +160,20 @@ export function StudyLibrary({
   const filtered = filterStudyEntries(scope==='guided'?bank.filter(x=>x.guided):scope==='bank'?bank:[...entries,...bank], query, category, source);
   const last=Math.max(0,Math.ceil(filtered.length/12)-1)
   const current=Math.min(page,last)
-  const controls=<div className="academy-nav">
-   <button className="button" disabled={!current} onClick={()=>setPage(current-1)}>{es?'Anterior':'Previous'}</button>
-   <span aria-live="polite">{current+1} / {last+1} · {filtered.length} {es?'casos':'cases'}</span>
-   <button className="button" disabled={current===last} onClick={()=>setPage(current+1)}>{es?'Siguiente':'Next'}</button>
+  function goToPage(index:number){
+    setPage(Math.max(0,Math.min(last,index)))
+    const anchor=document.querySelector('.study-controls')
+    if(anchor && anchor.getBoundingClientRect().bottom<0)anchor.scrollIntoView({block:'start'})
+  }
+  const controls=<div className="academy-nav case-pager">
+   <button className="button" disabled={!current} onClick={()=>goToPage(current-1)}>{es?'Anterior':'Previous'}</button>
+   <label>
+     <select aria-label={es?'Ir a la página':'Go to page'} disabled={!last} value={current} onChange={e=>goToPage(Number(e.target.value))}>
+       {Array.from({length:last+1},(_,i)=><option key={i} value={i}>{i+1} / {last+1}</option>)}
+     </select>
+   </label>
+   <span aria-live="polite">{filtered.length} {es?'casos':'cases'}</span>
+   <button className="button" disabled={current===last} onClick={()=>goToPage(current+1)}>{es?'Siguiente':'Next'}</button>
    <button className="button" disabled={!filtered.length||!!exportingId} onClick={()=>void handleSelect(filtered[Math.floor(Math.random()*filtered.length)])}>{es?'Caso al azar':'Random case'}</button>
   </div>
 
@@ -374,7 +384,7 @@ export function StudyLibrary({
               })}
             </div>
           )}
-          {filtered.length>12&&<div onClick={()=>document.querySelector(".study-controls")?.scrollIntoView()}>{controls}</div>}
+          {filtered.length>12&&controls}
         </>
       )}
     </section>
